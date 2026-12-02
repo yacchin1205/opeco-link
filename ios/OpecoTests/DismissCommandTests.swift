@@ -87,10 +87,14 @@ final class DismissCommandTests: XCTestCase {
                 pendingDeviceRequest: nil
             )
         )
+        let before = Int64(Date().timeIntervalSince1970 * 1_000)
         await model.dismissRequest(sessionID: "session", requestID: "A")
         XCTAssertNil(model.errorMessage)
         XCTAssertNil(model.sessions.first?.request)
         XCTAssertEqual(model.sessions.first?.status, "Request dismissed")
+        let statusUpdatedAt = try XCTUnwrap(model.sessions.first?.statusUpdatedAt)
+        XCTAssertGreaterThanOrEqual(statusUpdatedAt, before)
+        XCTAssertLessThanOrEqual(statusUpdatedAt, Int64(Date().timeIntervalSince1970 * 1_000))
         XCTAssertEqual(storage.saved.last?.sessions.first?.expiresAt, fixture.expiresAt)
     }
 

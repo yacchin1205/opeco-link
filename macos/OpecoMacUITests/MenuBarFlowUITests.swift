@@ -48,10 +48,14 @@ final class MenuBarFlowUITests: XCTestCase {
         let status = app.menuBars.statusItems["opeco, 3 unresolved items"]
         XCTAssertTrue(status.waitForExistence(timeout: 5))
         status.click()
+        // The fixture's status was set three minutes before launch.
+        XCTAssertEqual(app.staticTexts["session-status-time"].value as? String, "3m ago")
         attachScreenshot(named: "command-before-response", app: app)
         app.buttons["Yes"].click()
         wait(for: [absence(of: app.staticTexts["Continue the meeting?"])], timeout: 5)
         XCTAssertTrue(app.staticTexts["Response sent"].exists)
+        // Sending the response set the status here, just now.
+        XCTAssertTrue((app.staticTexts["session-status-time"].value as? String)?.hasSuffix("s ago") == true)
         attachScreenshot(named: "command-response-saved", app: app)
         app.buttons["Send a Message"].click()
         let editor = app.textFields["mac-message-editor"]

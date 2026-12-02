@@ -14,6 +14,8 @@ final class AppCommandExecutorTests: XCTestCase {
         await model.sync()
         XCTAssertEqual(model.connectionState, .current)
         XCTAssertEqual(model.sessions.first?.status, "Updated by sync")
+        // The relay received the status event at 1 ms, as it does notifications.
+        XCTAssertEqual(model.sessions.first?.statusUpdatedAt, 1)
         XCTAssertEqual(model.sessions, storage.saved.last?.sessions)
         XCTAssertEqual(model.groupDevices, fixture.state.members)
         XCTAssertNil(model.errorMessage)
