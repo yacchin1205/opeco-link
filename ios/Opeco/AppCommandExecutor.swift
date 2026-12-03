@@ -220,7 +220,8 @@ final class AppCommandExecutor {
         var record = SessionRecord(
             protocolVersion: pairing.protocolVersion, sessionID: pairing.sessionID, groupID: group.groupID,
             creatorPublicKey: pairing.creatorPublicKey, keys: [:], cursor: 0,
-            title: "Session \(pairing.sessionID.prefix(8))", status: "Connected", notifications: [],
+            title: "Session \(pairing.sessionID.prefix(8))", status: "Connected",
+            statusUpdatedAt: Self.currentTimeMilliseconds(), notifications: [],
             request: nil, requestKeyTimestamp: nil, color: pairing.color,
             updatedAt: Self.currentTimeMilliseconds(), expiresAt: expiresAt
         )
@@ -411,6 +412,7 @@ final class AppCommandExecutor {
             current.sessions[index].request = nil
             current.sessions[index].requestKeyTimestamp = nil
             current.sessions[index].status = "Response sent"
+            current.sessions[index].statusUpdatedAt = Self.currentTimeMilliseconds()
         }
         try persist(current)
         return current
@@ -510,6 +512,7 @@ final class AppCommandExecutor {
             current.sessions[index].request = nil
             current.sessions[index].requestKeyTimestamp = nil
             current.sessions[index].status = "Request dismissed"
+            current.sessions[index].statusUpdatedAt = Self.currentTimeMilliseconds()
         }
         try persist(current)
         return current
@@ -912,7 +915,8 @@ final class AppCommandExecutor {
             var record = SessionRecord(
                 protocolVersion: remote.protocolVersion, sessionID: remote.sessionID, groupID: group.groupID,
                 creatorPublicKey: remote.creatorPublicKey, keys: [:], cursor: 0,
-                title: "Session \(remote.sessionID.prefix(8))", status: "Connected", notifications: [],
+                title: "Session \(remote.sessionID.prefix(8))", status: "Connected",
+                statusUpdatedAt: Self.currentTimeMilliseconds(), notifications: [],
                 request: nil, requestKeyTimestamp: nil, color: nil,
                 updatedAt: Self.currentTimeMilliseconds(), expiresAt: remote.expiresAt
             )
@@ -960,7 +964,8 @@ final class AppCommandExecutor {
             )
             session.color = color
         case .status(let title, let value, let color):
-            session.title = title; session.status = value; session.color = color
+            session.title = title; session.status = value; session.statusUpdatedAt = createdAt
+            session.color = color
         case .request(let title, let value, let color):
             if let serverItemID, serverItemID != value.id {
                 throw ProtocolError.invalidResponse("request ID does not match its server item ID")

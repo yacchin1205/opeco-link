@@ -137,10 +137,14 @@ final class DeviceGroupFlowUITests: XCTestCase {
         app.launchArguments = ["-ui-test-session-history"]
         app.launch()
         XCTAssertTrue(app.staticTexts["UI improvement test"].waitForExistence(timeout: 5))
+        // The fixture's status was set three minutes before launch.
+        XCTAssertEqual(app.staticTexts["session-status-time"].label, "3m ago")
         attachScreenshot(named: "command-before-response", app: app)
         app.buttons["Yes"].tap()
         wait(for: [absence(of: app.staticTexts["Continue the meeting?"])], timeout: 5)
         XCTAssertTrue(app.staticTexts["Response sent"].exists)
+        // Sending the response set the status here, just now.
+        XCTAssertTrue(app.staticTexts["session-status-time"].label.hasSuffix("s ago"))
         attachScreenshot(named: "command-response-saved", app: app)
         app.buttons["Send a message"].tap()
         let editor = app.textViews["Message"]
@@ -451,6 +455,8 @@ final class DeviceGroupFlowUITests: XCTestCase {
         XCTAssertTrue(app.images["session-opeco"].exists)
         XCTAssertEqual(app.images["session-opeco"].value as? String, "green")
         XCTAssertTrue(app.staticTexts["Working"].exists)
+        // The fixture's status was set three minutes before launch.
+        XCTAssertEqual(app.staticTexts["session-status-time"].label, "3m ago")
         XCTAssertTrue(app.staticTexts["First accumulated notice"].exists)
         XCTAssertTrue(app.staticTexts["Continue the meeting?"].exists)
         XCTAssertTrue(app.buttons["Yes"].exists)

@@ -331,8 +331,14 @@ private struct MacSessionCard: View {
                     .accessibilityIdentifier("session-sync-error")
             }
             if !session.status.isEmpty {
-                Label(session.status, systemImage: "waveform.path.ecg")
-                    .font(.subheadline.weight(.medium))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label(session.status, systemImage: "waveform.path.ecg")
+                        .font(.subheadline.weight(.medium))
+                    if let statusUpdatedAt = session.statusUpdatedAt {
+                        MacRelativeTimeText(timestampMilliseconds: statusUpdatedAt)
+                            .accessibilityIdentifier("session-status-time")
+                    }
+                }
             }
 
             ForEach(session.notifications) { notification in

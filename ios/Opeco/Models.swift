@@ -277,6 +277,9 @@ struct SessionRecord: Equatable, Identifiable {
     var cursor: Int64
     var title: String
     var status: String
+    /// When the status was set: when the relay received the status event, as
+    /// for notifications, or when this device changed it. Nil for sessions saved before it was kept.
+    var statusUpdatedAt: Int64? = nil
     var notifications: [SessionNotification]
     var request: SessionRequest?
     var requestKeyTimestamp: Int64?
@@ -307,7 +310,7 @@ enum RelativeTime {
 
 extension SessionRecord: Codable {
     private enum CodingKeys: String, CodingKey {
-        case protocolVersion, sessionID, groupID, creatorPublicKey, keys, cursor, title, status
+        case protocolVersion, sessionID, groupID, creatorPublicKey, keys, cursor, title, status, statusUpdatedAt
         case notification, notifications, request, requestKeyTimestamp, color, updatedAt, expiresAt, attention
     }
 
@@ -321,6 +324,7 @@ extension SessionRecord: Codable {
         cursor = try values.decode(Int64.self, forKey: .cursor)
         title = try values.decode(String.self, forKey: .title)
         status = try values.decode(String.self, forKey: .status)
+        statusUpdatedAt = try values.decodeIfPresent(Int64.self, forKey: .statusUpdatedAt)
         if values.contains(.notifications) {
             notifications = try values.decode([SessionNotification].self, forKey: .notifications)
         } else {
@@ -345,6 +349,7 @@ extension SessionRecord: Codable {
         try values.encode(cursor, forKey: .cursor)
         try values.encode(title, forKey: .title)
         try values.encode(status, forKey: .status)
+        try values.encodeIfPresent(statusUpdatedAt, forKey: .statusUpdatedAt)
         try values.encode(notifications, forKey: .notifications)
         try values.encodeIfPresent(request, forKey: .request)
         try values.encodeIfPresent(requestKeyTimestamp, forKey: .requestKeyTimestamp)

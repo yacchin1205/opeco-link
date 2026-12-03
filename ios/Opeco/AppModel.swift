@@ -771,9 +771,11 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         }
         current.sessions[signedIndex].title = "Authenticated v4 session"
         current.sessions[signedIndex].status = "Connected securely"
+        current.sessions[signedIndex].statusUpdatedAt = Self.currentTimeMilliseconds()
         current.sessions[signedIndex].color = "#d9f2d0"
         current.sessions[removedIndex].title = "Session retained after signer removal"
         current.sessions[removedIndex].status = "Connected securely"
+        current.sessions[removedIndex].statusUpdatedAt = Self.currentTimeMilliseconds()
         vault = current
         connectionState = .current
         isReady = true
@@ -808,7 +810,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             let session = SessionRecord(
                 protocolVersion: 4, sessionID: "ui-test-session", groupID: "ui-test-group",
                 creatorPublicKey: key.publicKey, keys: [String(key.timestamp): sessionKey], cursor: 3,
-                title: "UI improvement test", status: "Working",
+                title: "UI improvement test", status: "Working", statusUpdatedAt: now - 3 * 60_000,
                 notifications: [
                     SessionNotification(
                         id: "notice-1", message: "First accumulated notice",
@@ -843,14 +845,16 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
                     SessionRecord(
                         protocolVersion: 3, sessionID: "ui-test-build", groupID: "ui-test-group",
                         creatorPublicKey: "unused", keys: ["42": Data(repeating: 7, count: 32)], cursor: 1,
-                        title: "Build pipeline", status: "Building", notifications: [], request: nil,
+                        title: "Build pipeline", status: "Building", statusUpdatedAt: now - 5 * 60_000,
+                        notifications: [], request: nil,
                         requestKeyTimestamp: nil, color: "#d6e4ff", updatedAt: now - 5 * 60_000,
                         expiresAt: now + 86_400_000
                     ),
                     SessionRecord(
                         protocolVersion: 3, sessionID: "ui-test-audit", groupID: "ui-test-group",
                         creatorPublicKey: "unused", keys: ["42": Data(repeating: 7, count: 32)], cursor: 1,
-                        title: "Security audit", status: "Reviewing", notifications: [], request: nil,
+                        title: "Security audit", status: "Reviewing", statusUpdatedAt: now - 10 * 60_000,
+                        notifications: [], request: nil,
                         requestKeyTimestamp: nil, color: "#f2d7ee", updatedAt: now - 10 * 60_000,
                         expiresAt: now + 86_400_000
                     ),

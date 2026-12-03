@@ -558,7 +558,9 @@ final class ProtocolTests: XCTestCase {
     }
 
     func testVaultRoundTripAndExpiry() throws {
-        let vault = Vault(version: 4, identity: try fixedIdentity(), sessions: [session(id: "expired", expiresAt: 1_000), session(id: "current", expiresAt: 1_001)])
+        var timed = session(id: "current", expiresAt: 1_001)
+        timed.statusUpdatedAt = 900
+        let vault = Vault(version: 4, identity: try fixedIdentity(), sessions: [session(id: "expired", expiresAt: 1_000), timed])
         XCTAssertEqual(try JSONDecoder().decode(Vault.self, from: JSONEncoder().encode(vault)), vault)
         XCTAssertEqual(AppModel.pruningExpiredSessions(from: vault, nowMilliseconds: 1_000).sessions.map(\.sessionID), ["current"])
     }
@@ -571,10 +573,34 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(RelativeTime.label(timestampMilliseconds: 1_999_827_200_000, now: now), "2d ago")
     }
 
+    @MainActor
+    func testOnlyAStatusEventMovesTheStatusTime() throws {
+        var record = session(id: "session")
+        try AppCommandExecutor.apply(
+            .status(title: "Build", value: "Building", color: "#ffffff"),
+            timestamp: 1, createdAt: 1_000, serverItemID: nil, to: &record
+        )
+        XCTAssertEqual(record.statusUpdatedAt, 1_000)
+        let request = SessionRequest(id: "request", prompt: "Continue?", options: [
+            SessionChoice(id: "yes", label: "Yes"), SessionChoice(id: "no", label: "No"),
+        ])
+        for event: SessionEvent in [
+            .notification(id: "notice", title: "Build", message: "Tests passed", color: "#ffffff"),
+            .request(title: "Build", value: request, color: "#ffffff"),
+            .closeRequest(title: "Build", requestID: "request", color: "#ffffff"),
+            .color(title: "Build", value: "#d9f2d0"),
+        ] {
+            try AppCommandExecutor.apply(event, timestamp: 1, createdAt: 2_000, serverItemID: nil, to: &record)
+        }
+        XCTAssertEqual(record.status, "Building")
+        XCTAssertEqual(record.statusUpdatedAt, 1_000)
+    }
+
     func testSessionRecordMigratesPreviousNotification() throws {
         let previous = Data(#"{"protocolVersion":3,"sessionID":"legacy","groupID":"group","creatorPublicKey":"creator","keys":{},"cursor":0,"title":"Session","status":"Connected","notification":"Earlier notification","expiresAt":2000}"#.utf8)
         let session = try JSONDecoder().decode(SessionRecord.self, from: previous)
         XCTAssertEqual(session.notifications, [SessionNotification(id: "legacy:legacy", message: "Earlier notification")])
+        XCTAssertNil(session.statusUpdatedAt)
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(session)) as! [String: Any]
         XCTAssertNil(encoded["notification"])
         XCTAssertNotNil(encoded["notifications"])
