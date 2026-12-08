@@ -501,6 +501,18 @@ final class AppCommandExecutorTests: XCTestCase {
     }
 
     @MainActor
+    func testPushRegistrationRetriesConnectionLossWithoutShowingError() async throws {
+        let (relay, driver, _) = try commandFixture()
+        let model = AppModel(commandExecutor: driver.executor, initialState: driver.state)
+        relay.pushRegistrationFailuresRemaining = 1
+
+        await model.registerPushToken("captured-token", environment: .sandbox)
+
+        XCTAssertEqual(relay.requests.filter { $0.path.hasSuffix("/push") }.count, 2)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    @MainActor
     func testSessionCommandFailuresReachModelAndPreserveState() async throws {
         let (relay, driver, storage) = try commandFixture()
         try await driver.execute(
@@ -640,7 +652,7 @@ final class AppCommandExecutorTests: XCTestCase {
         relay.failPath = "/api/sessions/ui-test-joined-session/responses"
         relay.failureResponse = (500, Data("error code: 1101".utf8))
         await model.respond(sessionID: "ui-test-joined-session", requestID: "A", optionID: "yes")
-        XCTAssertEqual(model.errorMessage, "opeco API: unexpected 500 response: \"error code: 1101\"")
+        XCTAssertEqual(model.errorMessage, "Could not complete the request response.\nopeco API: unexpected 500 response: \"error code: 1101\"")
 
         XCTAssertEqual(
             UnexpectedResponseError(status: 502, body: Data(repeating: 0x78, count: 300)).errorDescription,

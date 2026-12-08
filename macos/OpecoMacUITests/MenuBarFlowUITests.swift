@@ -193,7 +193,7 @@ final class MenuBarFlowUITests: XCTestCase {
 
     func testNotificationHistoryAndRequestDismissalFromMenuBar() {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-test-session-history"]
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-slow-dismiss"]
         app.launch()
 
         let statusItem = app.menuBars.statusItems["opeco, 3 unresolved items"]
@@ -209,16 +209,27 @@ final class MenuBarFlowUITests: XCTestCase {
         attachScreenshot(named: "01-menu-bar-session", app: app)
         XCTAssertTrue(app.staticTexts["20m ago"].exists)
 
-        app.buttons.matching(identifier: "Dismiss Notification").element(boundBy: 0).click()
-        wait(for: [absence(of: app.staticTexts["First accumulated notice"])], timeout: 5)
+        let notificationButtons = app.buttons.matching(identifier: "Dismiss Notification")
+        let firstDismiss = notificationButtons.element(boundBy: 0)
+        firstDismiss.click()
+        XCTAssertFalse(firstDismiss.isEnabled)
+        XCTAssertEqual(firstDismiss.value as? String, "Dismissing")
+        XCTAssertTrue(notificationButtons.element(boundBy: 1).isEnabled)
+        attachScreenshot(named: "02-notification-dismissing", app: app)
+        wait(for: [absence(of: app.staticTexts["First accumulated notice"])], timeout: 10)
         XCTAssertFalse(app.staticTexts["First accumulated notice"].exists)
         XCTAssertTrue(app.staticTexts["Second accumulated notice"].exists)
         XCTAssertTrue(app.staticTexts["2 unresolved items"].exists)
         XCTAssertTrue(app.menuBars.statusItems["opeco, 2 unresolved items"].waitForExistence(timeout: 5))
         attachScreenshot(named: "02-notification-dismissed", app: app)
 
-        app.buttons["Dismiss Request"].click()
-        wait(for: [absence(of: app.staticTexts["Continue the meeting?"])], timeout: 5)
+        let requestDismiss = app.buttons["Dismiss Request"]
+        requestDismiss.click()
+        XCTAssertFalse(requestDismiss.isEnabled)
+        XCTAssertEqual(requestDismiss.value as? String, "Dismissing")
+        XCTAssertFalse(app.buttons["Yes"].isEnabled)
+        attachScreenshot(named: "03-request-dismissing", app: app)
+        wait(for: [absence(of: app.staticTexts["Continue the meeting?"])], timeout: 10)
         XCTAssertFalse(app.staticTexts["Continue the meeting?"].exists)
         XCTAssertTrue(app.staticTexts["Second accumulated notice"].exists)
         XCTAssertTrue(app.staticTexts["1 unresolved item"].exists)
@@ -226,7 +237,7 @@ final class MenuBarFlowUITests: XCTestCase {
         attachScreenshot(named: "03-request-dismissed", app: app)
 
         app.buttons["Dismiss Notification"].click()
-        wait(for: [absence(of: app.staticTexts["Second accumulated notice"])], timeout: 5)
+        wait(for: [absence(of: app.staticTexts["Second accumulated notice"])], timeout: 10)
         XCTAssertFalse(app.staticTexts["Second accumulated notice"].exists)
         XCTAssertFalse(app.staticTexts["1 unresolved item"].exists)
         XCTAssertTrue(app.menuBars.statusItems["opeco, no unresolved items"].waitForExistence(timeout: 5))
@@ -365,7 +376,7 @@ final class MenuBarFlowUITests: XCTestCase {
 
         let message = app.staticTexts["error-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
-        XCTAssertEqual(message.value as? String, "opeco API: unexpected 500 response: \"error code: 1101\"")
+        XCTAssertEqual(message.value as? String, "Could not dismiss the request.\nopeco API: unexpected 500 response: \"error code: 1101\"")
         XCTAssertTrue(app.staticTexts["Continue the meeting?"].exists)
         attachScreenshot(named: "08-unexpected-error-response", app: app)
     }
