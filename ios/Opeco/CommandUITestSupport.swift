@@ -1,4 +1,5 @@
 #if DEBUG
+import CryptoKit
 import Foundation
 
 final class CommandUITestStorage: AppCommandStorage {
@@ -36,6 +37,8 @@ final class CommandUITestRelay {
     var requests: [(method: String, path: String, body: [String: Any])] = []
     var failPath: String?
     var syncFailurePath: String?
+    var pushRegistrationFailuresRemaining = 0
+    var pendingStatusEvent: [String: Any]?
     var failure: Error = URLError(.notConnectedToInternet)
     var failureResponse: (Int, Data)?
     let expiresAt = Int64(Date().timeIntervalSince1970 * 1_000) + 86_400_000
@@ -98,6 +101,24 @@ final class CommandUITestRelay {
             keys: group.keys, packages: group.packages, sessions: group.sessions + [remote])
     }
 
+    func stageNotificationTapStatus(for session: SessionRecord, timestamp: Int64) throws {
+        let keyTimestamp = vault.identity.group!.keys.values.first!.timestamp
+        let sessionKey = session.keys[String(keyTimestamp)]!
+        let eventID = "notification-tap-status"
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "id": eventID, "type": "status", "sessionTitle": session.title,
+            "status": "Updated after notification tap", "color": "#d9f2d0",
+            "createdAt": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(timestamp) / 1_000)),
+        ])
+        let aad = Data("opeco.link/v4/event/\(session.sessionID)/\(session.groupID)/\(keyTimestamp)/\(eventID)".utf8)
+        let sealed = try AES.GCM.seal(payload, using: SymmetricKey(data: sessionKey), authenticating: aad)
+        pendingStatusEvent = [
+            "sequence": session.cursor + 1, "eventId": eventID, "itemId": NSNull(), "groupId": session.groupID,
+            "keyTimestamp": keyTimestamp, "nonce": Base64URL.encode(Data(sealed.nonce)),
+            "ciphertext": Base64URL.encode(sealed.ciphertext + sealed.tag), "createdAt": timestamp,
+        ]
+    }
+
     func respond(to request: URLRequest) throws -> (Int, Data) {
         let path = request.url!.path
         let method = request.httpMethod!
@@ -114,7 +135,15 @@ final class CommandUITestRelay {
             }
         }
         requests.append((method, path, body))
+        if method == "POST", path.hasSuffix("/responses"),
+           ProcessInfo.processInfo.arguments.contains("-ui-test-slow-dismiss") {
+            Thread.sleep(forTimeInterval: 5)
+        }
         if path == syncFailurePath { throw URLError(.notConnectedToInternet) }
+        if method == "PUT", path.hasSuffix("/push"), pushRegistrationFailuresRemaining > 0 {
+            pushRegistrationFailuresRemaining -= 1
+            throw URLError(.networkConnectionLost)
+        }
         if path == failPath {
             if let failureResponse { return failureResponse }
             throw failure
@@ -184,7 +213,11 @@ final class CommandUITestRelay {
             return try json(201, ["joined": true, "expiresAt": expiresAt])
         }
         if method == "GET", path.hasSuffix("/events") {
-            return try json(200, ["events": [], "activeItemIds": ["request-1", "notice-1", "notice-2"],
+            // Give XCUITest time to observe the in-flight refresh.
+            if ProcessInfo.processInfo.arguments.contains("-ui-test-sync-indicator") {
+                Thread.sleep(forTimeInterval: 12)
+            }
+            return try json(200, ["events": pendingStatusEvent.map { [$0] } ?? [], "activeItemIds": ["request-1", "notice-1", "notice-2"],
                                   "attention": false, "expiresAt": expiresAt])
         }
         if method == "PUT", path.hasSuffix("/attention") {

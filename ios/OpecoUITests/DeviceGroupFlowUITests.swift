@@ -410,7 +410,7 @@ final class DeviceGroupFlowUITests: XCTestCase {
 
     func testNotificationHistoryAndRequestDismissal() {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-test-session-history"]
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-slow-dismiss"]
         app.launch()
 
         XCTAssertTrue(app.staticTexts["UI improvement test"].waitForExistence(timeout: 5))
@@ -423,15 +423,26 @@ final class DeviceGroupFlowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label == '20m ago'")).allElementsBoundByIndex.isEmpty)
         attachScreenshot(named: "10-notification-history-and-request", app: app)
 
-        app.buttons.matching(identifier: "Dismiss notification").element(boundBy: 0).tap()
-        XCTAssertFalse(app.staticTexts["First accumulated notice"].exists)
+        let notificationButtons = app.buttons.matching(identifier: "Dismiss notification")
+        let firstDismiss = notificationButtons.element(boundBy: 0)
+        firstDismiss.tap()
+        XCTAssertFalse(firstDismiss.isEnabled)
+        XCTAssertEqual(firstDismiss.value as? String, "Dismissing")
+        XCTAssertTrue(notificationButtons.element(boundBy: 1).isEnabled)
+        attachScreenshot(named: "10-notification-dismissing", app: app)
+        wait(for: [absence(of: app.staticTexts["First accumulated notice"])], timeout: 10)
         XCTAssertTrue(app.staticTexts["Second accumulated notice"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "Dismiss notification").count, 1)
         XCTAssertTrue(app.staticTexts["2 unresolved items"].exists)
         attachScreenshot(named: "11-first-notification-dismissed", app: app)
 
-        app.buttons["Dismiss request"].tap()
-        XCTAssertFalse(app.staticTexts["Continue the meeting?"].exists)
+        let requestDismiss = app.buttons["Dismiss request"]
+        requestDismiss.tap()
+        XCTAssertFalse(requestDismiss.isEnabled)
+        XCTAssertEqual(requestDismiss.value as? String, "Dismissing")
+        XCTAssertFalse(app.buttons["Yes"].isEnabled)
+        attachScreenshot(named: "11-request-dismissing", app: app)
+        wait(for: [absence(of: app.staticTexts["Continue the meeting?"])], timeout: 10)
         XCTAssertFalse(app.buttons["Yes"].exists)
         XCTAssertFalse(app.buttons["No"].exists)
         XCTAssertTrue(app.staticTexts["Second accumulated notice"].exists)
@@ -500,15 +511,61 @@ final class DeviceGroupFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [absence(of: app.staticTexts["GROUP DEVICES"])], timeout: 5), .completed)
     }
 
+    func testPersistentPushRegistrationFailureShowsWarningAfterRetry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-push-registration-error"]
+        app.launch()
+
+        let message = app.staticTexts["operation-error-message"]
+        XCTAssertTrue(app.staticTexts["Current"].waitForExistence(timeout: 5))
+        XCTAssertFalse(message.exists)
+        XCTAssertTrue(message.waitForExistence(timeout: 15))
+        XCTAssertTrue(message.label.contains("You may not receive notifications until registration succeeds."))
+        let dismiss = app.buttons["Dismiss error"]
+        XCTAssertLessThan(dismiss.frame.minY - message.frame.maxY, 20)
+        XCTAssertLessThan(app.scrollViews["operation-error-scroll"].frame.height, 120)
+        attachScreenshot(named: "push-registration-error-context", app: app)
+    }
+
+    func testLongOperationErrorScrollsWithoutMovingDismissButton() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-long-operation-error"]
+        app.launch()
+        let requestDismiss = app.buttons["Dismiss request"]
+        XCTAssertTrue(requestDismiss.waitForExistence(timeout: 10))
+        requestDismiss.tap()
+
+        let scroll = app.scrollViews["operation-error-scroll"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(scroll.frame.height, 120)
+        let message = app.staticTexts["operation-error-message"]
+        XCTAssertTrue(message.label.contains("Error detail line 15."))
+        let dismiss = app.buttons["Dismiss error"]
+        let dismissFrame = dismiss.frame
+        attachScreenshot(named: "long-error-01-top", app: app)
+
+        scroll.swipeUp(velocity: .fast)
+        XCTAssertEqual(dismiss.frame, dismissFrame)
+        XCTAssertTrue(dismiss.isHittable)
+        attachScreenshot(named: "long-error-02-scrolled", app: app)
+    }
+
     func testRequestRemainsVisibleWhenDismissalFails() {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-test-session-history", "-ui-test-dismiss-error"]
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-dismiss-error", "-ui-test-slow-dismiss"]
         app.launch()
 
         XCTAssertTrue(app.staticTexts["Continue the meeting?"].waitForExistence(timeout: 5))
-        app.buttons["Dismiss request"].tap()
+        let dismiss = app.buttons["Dismiss request"]
+        dismiss.tap()
+        XCTAssertFalse(dismiss.isEnabled)
+        attachScreenshot(named: "13-dismiss-error-pending", app: app)
 
-        XCTAssertTrue(app.staticTexts["operation-error-message"].waitForExistence(timeout: 5))
+        let message = app.staticTexts["operation-error-message"]
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        XCTAssertTrue(message.label.hasPrefix("Could not dismiss the request."))
+        XCTAssertTrue(dismiss.isEnabled)
+        XCTAssertTrue(app.buttons["Yes"].isEnabled)
         XCTAssertTrue(app.staticTexts["Continue the meeting?"].exists)
         XCTAssertTrue(app.staticTexts["3 unresolved items"].exists)
         attachScreenshot(named: "13-dismiss-error-keeps-request", app: app)
@@ -524,7 +581,7 @@ final class DeviceGroupFlowUITests: XCTestCase {
 
         let message = app.staticTexts["operation-error-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
-        XCTAssertEqual(message.label, "opeco API: unexpected 500 response: \"error code: 1101\"")
+        XCTAssertEqual(message.label, "Could not dismiss the request.\nopeco API: unexpected 500 response: \"error code: 1101\"")
         XCTAssertTrue(app.staticTexts["Continue the meeting?"].exists)
         attachScreenshot(named: "26-unexpected-error-response", app: app)
     }
@@ -668,6 +725,64 @@ final class DeviceGroupFlowUITests: XCTestCase {
 
     private func absence(of element: XCUIElement) -> XCTestExpectation {
         XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+    }
+
+    func testTappingNotificationRefreshesSession() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-notification-tap"]
+        app.launch()
+
+        let oldStatus = app.staticTexts["Working"]
+        let newStatus = app.staticTexts["Updated after notification tap"]
+        XCTAssertTrue(oldStatus.waitForExistence(timeout: 10))
+        XCTAssertFalse(newStatus.exists)
+        attachScreenshot(named: "notification-tap-01-before", app: app)
+
+        app.buttons["Schedule test notification"].tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let permissionAlert = springboard.alerts.firstMatch
+        if permissionAlert.waitForExistence(timeout: 2) {
+            permissionAlert.buttons.element(boundBy: 1).tap()
+        }
+        XCUIDevice.shared.press(.home)
+        let notification = springboard.staticTexts["Refresh opeco"].firstMatch
+        if !notification.waitForExistence(timeout: 8) {
+            let screen = springboard.coordinate(withNormalizedOffset: .zero)
+            screen.withOffset(CGVector(dx: 80, dy: 2)).press(
+                forDuration: 0,
+                thenDragTo: screen.withOffset(CGVector(dx: 80, dy: 450)),
+                withVelocity: .fast,
+                thenHoldForDuration: 0
+            )
+        }
+        XCTAssertTrue(notification.waitForExistence(timeout: 5))
+        attachScreenshot(named: "notification-tap-02-system-notification", screen: .main)
+        notification.tap()
+
+        XCTAssertTrue(newStatus.waitForExistence(timeout: 10))
+        XCTAssertFalse(oldStatus.exists)
+        attachScreenshot(named: "notification-tap-03-refreshed", app: app)
+    }
+
+    func testRefreshShowsSyncingIndicator() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-session-history", "-ui-test-notification-tap", "-ui-test-sync-indicator"]
+        app.launch()
+
+        let current = app.staticTexts["Current"]
+        let syncing = app.staticTexts["Syncing"]
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        attachScreenshot(named: "refresh-01-current", app: app)
+
+        app.buttons["Refresh for UI test"].tap()
+        XCTAssertTrue(syncing.waitForExistence(timeout: 5))
+        attachScreenshot(named: "refresh-02-syncing", screen: .main)
+        XCTAssertTrue(syncing.exists)
+        attachScreenshot(named: "refresh-03-syncing", screen: .main)
+
+        XCTAssertTrue(current.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Updated after notification tap"].exists)
+        attachScreenshot(named: "refresh-04-current", app: app)
     }
 
     func testAppIconBadgeTracksUnresolvedItems() {

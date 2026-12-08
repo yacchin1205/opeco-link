@@ -15,6 +15,12 @@ struct OpecoApp: App {
                 .onChange(of: model.sessions.unresolvedCount, initial: true) { _, count in
                     PushCoordinator.shared.setDesiredBadgeCount(count)
                 }
+                .onChange(of: model.isReady, initial: true) { _, ready in
+                    let model = model
+                    appDelegate.setNotificationTapRefresh(ready ? { [weak model] in
+                        await model?.syncAfterNotificationTap()
+                    } : nil)
+                }
                 .onOpenURL { url in
                     linkLogger.info("Received link through onOpenURL")
                     Task { await model.openUniversalLink(url) }

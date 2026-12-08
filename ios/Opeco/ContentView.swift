@@ -2,10 +2,12 @@ import CoreImage.CIFilterBuiltins
 import PhotosUI
 import SwiftUI
 import UIKit
+import UserNotifications
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingJoin = false
     @State private var showingDeviceManagement = false
 
@@ -30,6 +32,29 @@ struct ContentView: View {
                                 if model.isSyncRecoveryUITest {
                                     Button("Restore test connection") {
                                         CommandUITestTransport.relay.syncFailurePath = nil
+                                    }
+                                }
+                                if ProcessInfo.processInfo.arguments.contains("-ui-test-sync-indicator") {
+                                    Button("Refresh for UI test") {
+                                        Task { await model.sync() }
+                                    }
+                                } else if model.isNotificationTapUITest {
+                                    Button("Schedule test notification") {
+                                        Task {
+                                            do {
+                                                let center = UNUserNotificationCenter.current()
+                                                guard try await center.requestAuthorization(options: [.alert]) else { return }
+                                                let content = UNMutableNotificationContent()
+                                                content.title = "Refresh opeco"
+                                                content.userInfo["kind"] = "notify"
+                                                try await center.add(UNNotificationRequest(
+                                                    identifier: "ui-test-notification-tap", content: content,
+                                                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
+                                                ))
+                                            } catch {
+                                                model.reportError(error.localizedDescription)
+                                            }
+                                        }
                                     }
                                 }
                                 if model.isAppBadgeUITest {
@@ -79,9 +104,21 @@ struct ContentView: View {
             .toolbar(model.isReady ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Label(model.connectionState.label, systemImage: connectionSymbol)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Label {
+                        Text(model.connectionState.label)
+                    } icon: {
+                        if model.connectionState == .syncing {
+                            TimelineView(.animation(paused: reduceMotion)) { context in
+                                let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+                                Image(systemName: connectionSymbol)
+                                    .rotationEffect(.degrees(reduceMotion ? 0 : turn * 360))
+                            }
+                        } else {
+                            Image(systemName: connectionSymbol)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(model.connectionState == .syncing ? Color.brandAccent : Color.secondary)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -190,6 +227,7 @@ enum SessionGridLayout {
 
 struct OperationErrorView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var messageHeight: CGFloat = 120
 
     var body: some View {
         if let message = model.errorMessage {
@@ -199,10 +237,18 @@ struct OperationErrorView: View {
                 ScrollView {
                     Text(message)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("operation-error-message")
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.size.height
+                        } action: { height in
+                            messageHeight = height
+                        }
                 }
-                .frame(maxHeight: 120)
+                .frame(height: min(messageHeight, 120))
+                .scrollDisabled(messageHeight <= 120)
+                .accessibilityIdentifier("operation-error-scroll")
                 Button("Dismiss error") { model.dismissError() }
             }
             .padding()
@@ -532,6 +578,8 @@ private struct SessionCard: View {
     @ScaledMetric(relativeTo: .caption) private var opecoSize = 18.0
     let session: SessionRecord
     @State private var responding = false
+    @State private var dismissingNotifications: Set<String> = []
+    @State private var dismissingRequestID: String?
     @State private var showingFeedback = false
     @State private var togglingAttention = false
     @State private var attentionChanges = 0
@@ -611,16 +659,15 @@ private struct SessionCard: View {
                             }
                         }
                         Spacer(minLength: 8)
-                        Button("Dismiss notification", systemImage: "xmark") {
+                        DismissButton("Dismiss notification", pending: dismissingNotifications.contains(notification.id)) {
                             let sessionID = session.sessionID
                             let notificationID = notification.id
+                            guard dismissingNotifications.insert(notificationID).inserted else { return }
                             Task {
+                                defer { dismissingNotifications.remove(notificationID) }
                                 await model.dismissNotification(sessionID: sessionID, notificationID: notificationID)
                             }
                         }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
                     }
                 }
                 if let request = session.request {
@@ -634,19 +681,16 @@ private struct SessionCard: View {
                             }
                         }
                         Spacer(minLength: 8)
-                        Button("Dismiss request", systemImage: "xmark") {
+                        DismissButton("Dismiss request", pending: dismissingRequestID == request.id) {
                             let sessionID = session.sessionID
                             let requestID = request.id
-                            responding = true
+                            dismissingRequestID = requestID
                             Task {
+                                defer { dismissingRequestID = nil }
                                 await model.dismissRequest(sessionID: sessionID, requestID: requestID)
-                                responding = false
                             }
                         }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .disabled(responding)
+                        .disabled(responding || dismissingRequestID != nil)
                     }
                     ForEach(request.options) { option in
                         Button(option.label) {
@@ -661,7 +705,7 @@ private struct SessionCard: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .disabled(responding)
+                        .disabled(responding || dismissingRequestID != nil)
                     }
                 }
                 HStack {

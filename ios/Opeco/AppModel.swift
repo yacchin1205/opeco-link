@@ -24,8 +24,13 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
     @Published private(set) var startupErrorMessage: String?
     @Published private(set) var canResetLocalData = false
     @Published private(set) var operationErrors: [String] = []
+    @Published private var pushRegistrationWarning = false
     var errorMessage: String? {
-        operationErrors.isEmpty ? nil : operationErrors.joined(separator: "\n\n")
+        var messages = operationErrors
+        if pushRegistrationWarning {
+            messages.append("Could not register this device for push notifications. You may not receive notifications until registration succeeds.")
+        }
+        return messages.isEmpty ? nil : messages.joined(separator: "\n\n")
     }
     @Published var noticeMessage: String?
     @Published private(set) var syncFailures: [SyncFailureScope: Error] = [:]
@@ -50,6 +55,14 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
     private var pendingUniversalLinkTask: Task<Void, Never>?
     private var hasFinishedStarting = false
     private var didReportDisabledBadges = false
+    private struct PushRegistration: Equatable {
+        let deviceID: String
+        let token: String
+        let environment: PushEnvironment
+    }
+    private var pendingPushRegistration: PushRegistration?
+    private var confirmedPushRegistration: PushRegistration?
+    private var pushRegistrationTask: Task<Void, Never>?
     private var syncTask: Task<Void, Never>?
     private var automaticSyncTask: Task<Void, Never>?
     private var automaticSyncEnabled = false
@@ -149,6 +162,14 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
 #endif
     }
 
+    var isNotificationTapUITest: Bool {
+#if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-ui-test-notification-tap")
+#else
+        false
+#endif
+    }
+
     var isSyncRecoveryUITest: Bool {
 #if DEBUG
         ProcessInfo.processInfo.arguments.contains("-ui-test-sync-recovery")
@@ -182,6 +203,9 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         }
         if isSessionHistoryUITest || isDeviceAdditionApprovalUITest || isSessionLinkUITest {
             startSessionHistoryUITest()
+            if isReady, ProcessInfo.processInfo.arguments.contains("-ui-test-push-registration-error") {
+                await registerPushToken("ui-test-push-token", environment: .sandbox)
+            }
             if isDeviceAdditionApprovalUITest {
                 do {
                     try stageDeviceAddition(
@@ -197,7 +221,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         do {
             PushCoordinator.shared.onToken = { [weak self] token, environment in
                 guard let self else { return }
-                Task { await self.registerPushToken(token, environment: environment) }
+                self.schedulePushRegistration(token, environment: environment)
             }
             PushCoordinator.shared.onFailure = { [weak self] error in self?.handlePushError(error) }
             try await commandQueue.initialize(
@@ -239,7 +263,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             await sync()
             do { try await Task.sleep(for: .seconds(2)) }
             catch is CancellationError { return }
-            catch { show(error); return }
+            catch { show(error, summary: "Automatic refresh could not continue."); return }
         }
     }
 
@@ -260,12 +284,15 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             await sync()
             await enableNotifications()
             return true
-        } catch { show(error); return false }
+        } catch { show(error, summary: "Could not join the session."); return false }
     }
 
     func confirmDeviceAddition() {
         guard let link = pendingDeviceAddition else {
-            show(ProtocolError.invalidPairingLink("there is no device addition awaiting approval"))
+            show(
+                ProtocolError.invalidPairingLink("there is no device addition awaiting approval"),
+                summary: "Could not approve the device addition."
+            )
             return
         }
         Task { _ = await approveDeviceAddition(link, clearPendingOnSuccess: true) }
@@ -273,7 +300,10 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
 
     func approvePendingDeviceAddition() async -> Bool {
         guard let link = pendingDeviceAddition else {
-            show(ProtocolError.invalidPairingLink("there is no device addition awaiting approval"))
+            show(
+                ProtocolError.invalidPairingLink("there is no device addition awaiting approval"),
+                summary: "Could not approve the device addition."
+            )
             return false
         }
         return await approveDeviceAddition(link, clearPendingOnSuccess: true)
@@ -291,7 +321,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             await sync()
             return true
         } catch {
-            show(error)
+            show(error, summary: "Could not approve the device addition.")
             return false
         }
     }
@@ -322,7 +352,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             }
             deviceRequestLink = try deviceRequestURL(pendingDeviceRequest)
             clearPendingDeviceAddition()
-        } catch { show(error) }
+        } catch { show(error, summary: "Could not create the device addition request.") }
     }
 
     func removeDevice(_ deviceID: String) async {
@@ -332,7 +362,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         do {
             let groupID = try requiredGroupID()
             try await executeCommand(.removeDevice(groupID: groupID, deviceID: deviceID))
-        } catch { show(error) }
+        } catch { show(error, summary: "Could not remove the device.") }
     }
 
     func leaveDeviceGroup() async {
@@ -344,7 +374,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             try await executeCommand(.leaveDeviceGroup(groupID: groupID))
             deviceRequestLink = nil
             clearPendingDeviceAddition()
-        } catch { show(error) }
+        } catch { show(error, summary: "Could not leave the device group.") }
     }
 
     func respond(sessionID: String, requestID: String, optionID: String) async {
@@ -353,7 +383,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         }
         do {
             try await executeCommand(.respond(sessionID: sessionID, requestID: requestID, optionID: optionID))
-        } catch { show(error) }
+        } catch { show(error, summary: "Could not complete the request response.") }
     }
 
     func dismissRequest(sessionID: String, requestID: String) async {
@@ -363,7 +393,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         do {
             try await executeCommand(.dismissRequest(sessionID: sessionID, requestID: requestID))
         } catch {
-            show(error)
+            show(error, summary: "Could not dismiss the request.")
         }
     }
 
@@ -374,7 +404,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         do {
             try await executeCommand(.dismissNotification(sessionID: sessionID, notificationID: notificationID))
         } catch {
-            show(error)
+            show(error, summary: "Could not dismiss the notification.")
         }
     }
 
@@ -385,7 +415,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         do {
             try await executeCommand(.setAttention(sessionID: sessionID, enabled: attention))
             return true
-        } catch { show(error); return false }
+        } catch { show(error, summary: "Could not change status notifications."); return false }
     }
 
     func sendFeedback(sessionID: String, message: String, photos: [PreparedPhoto] = []) async -> FeedbackSendResult {
@@ -396,8 +426,12 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             try await executeCommand(.sendFeedback(sessionID: sessionID, message: message, photos: photos))
             return .sent
         } catch {
-            show(error)
-            return error is FeedbackResultUnknown ? .unknown : .failed
+            if error is FeedbackResultUnknown {
+                reportError(error.localizedDescription)
+                return .unknown
+            }
+            show(error, summary: "Could not complete message sending.")
+            return .failed
         }
     }
 
@@ -411,7 +445,10 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
     }
 
     func resumeNotifications() async { await PushCoordinator.shared.resumeIfAuthorized() }
-    func dismissError() { operationErrors.removeAll() }
+    func dismissError() {
+        operationErrors.removeAll()
+        pushRegistrationWarning = false
+    }
     func dismissNotice() { noticeMessage = nil }
 
 #if DEBUG
@@ -471,8 +508,14 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         }
     }
 
+    func syncAfterNotificationTap() async {
+        // An in-flight fetch may have started before the event that triggered the notification.
+        await syncTask?.value
+        await sync()
+    }
+
     func sync() async {
-        guard !isSessionHistoryUITest || isSyncRecoveryUITest else { return }
+        guard !isSessionHistoryUITest || isSyncRecoveryUITest || isNotificationTapUITest else { return }
         guard !isRecoverableStartupFailureUITest, !isMixedSessionInheritanceUITest,
               !isDeviceAdditionApprovalUITest, !isSessionLinkUITest else { return }
         guard isReady else { return }
@@ -523,7 +566,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         do {
             deviceRequestLink = try pendingDeviceRequest.map(deviceRequestURL)
         } catch {
-            show(error)
+            show(error, summary: "Could not prepare the device addition link.")
         }
     }
 
@@ -541,13 +584,51 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         isDeviceAdditionApprovalPending = false
     }
 
-    private func registerPushToken(_ token: String, environment: PushEnvironment) async {
-        defer {
-            schedulePendingUniversalLink()
+    private func schedulePushRegistration(_ token: String, environment: PushEnvironment) {
+        guard let deviceID else { return }
+        let registration = PushRegistration(deviceID: deviceID, token: token, environment: environment)
+        guard registration != pendingPushRegistration else { return }
+        pushRegistrationTask?.cancel()
+        pendingPushRegistration = registration
+        pushRegistrationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.registerPushToken(token, environment: environment)
+            guard !Task.isCancelled else { return }
+            self.pendingPushRegistration = nil
+            self.pushRegistrationTask = nil
         }
-        do {
-            try await executeCommand(.registerPushToken(token: token, environment: environment))
-        } catch { show(error) }
+    }
+
+    func registerPushToken(_ token: String, environment: PushEnvironment) async {
+        guard let deviceID else { return }
+        let registration = PushRegistration(deviceID: deviceID, token: token, environment: environment)
+        let retryDelays: [Duration] = [.zero, .seconds(2), .seconds(5)]
+
+        defer { schedulePendingUniversalLink() }
+        for (attempt, delay) in retryDelays.enumerated() {
+            do {
+                if delay != .zero { try await Task.sleep(for: delay) }
+                try Task.checkCancellation()
+                guard deviceID == self.deviceID else { return }
+                try await executeCommand(.registerPushToken(token: token, environment: environment))
+                guard !Task.isCancelled, deviceID == self.deviceID else { return }
+                confirmedPushRegistration = registration
+                pushRegistrationWarning = false
+                return
+            } catch {
+                guard !Task.isCancelled, deviceID == self.deviceID else { return }
+                errorLogger.error("Push notification registration failed: \(error.localizedDescription, privacy: .public)")
+                let transportError = error as? URLError
+                let transientCodes: [URLError.Code] = [
+                    .networkConnectionLost, .notConnectedToInternet, .timedOut,
+                    .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+                ]
+                if attempt + 1 < retryDelays.count, let transportError,
+                   transientCodes.contains(transportError.code) { continue }
+                pushRegistrationWarning = confirmedPushRegistration != registration
+                return
+            }
+        }
     }
 
     private func executeCommand(_ command: AppCommand) async throws {
@@ -574,6 +655,13 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
     }
 
     func commit(_ nextState: AppCommandState) {
+        if deviceID != nextState.vault.identity.deviceID {
+            pushRegistrationTask?.cancel()
+            pushRegistrationTask = nil
+            pendingPushRegistration = nil
+            confirmedPushRegistration = nil
+            pushRegistrationWarning = false
+        }
         vault = nextState.vault
         groupState = nextState.groupState
         pendingDeviceRequest = nextState.pendingDeviceRequest
@@ -616,8 +704,8 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
         connectionState = .failed
     }
 
-    private func show(_ error: Error) {
-        reportError(error.localizedDescription)
+    private func show(_ error: Error, summary: String) {
+        reportError("\(summary)\n\(error.localizedDescription)")
     }
 
     func reportError(_ message: String) {
@@ -636,7 +724,7 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             noticeMessage = "App icon badges are turned off. To see the number of unresolved items on the Home Screen, enable Badges in Settings > Notifications > opeco."
             return
         }
-        show(error)
+        show(error, summary: "Could not set up push notifications.")
     }
 
 #if DEBUG
@@ -790,6 +878,10 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
                 relay.syncFailurePath = ProcessInfo.processInfo.arguments.contains("-ui-test-shared-sync-error")
                     ? "/api/groups/ui-test-group/state" : "/api/sessions/ui-test-session/events"
             }
+            if ProcessInfo.processInfo.arguments.contains("-ui-test-push-registration-error") {
+                relay.failPath = "/api/devices/ui-test-device/push"
+                relay.failure = URLError(.networkConnectionLost)
+            }
             if ProcessInfo.processInfo.arguments.contains("-ui-test-dismiss-error") ||
                 ProcessInfo.processInfo.arguments.contains("-ui-test-response-error") {
                 relay.failPath = "/api/sessions/ui-test-session/responses"
@@ -797,6 +889,13 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
             if ProcessInfo.processInfo.arguments.contains("-ui-test-unexpected-response") {
                 relay.failPath = "/api/sessions/ui-test-session/responses"
                 relay.failureResponse = (500, Data("error code: 1101".utf8))
+            }
+            if ProcessInfo.processInfo.arguments.contains("-ui-test-long-operation-error") {
+                let detail = (1...15).map { "Error detail line \($0)." }.joined(separator: "\n")
+                relay.failPath = "/api/sessions/ui-test-session/responses"
+                relay.failureResponse = (500, try JSONSerialization.data(withJSONObject: [
+                    "error": "test_error", "message": detail,
+                ]))
             }
             if ProcessInfo.processInfo.arguments.contains("-ui-test-device-addition-error") {
                 relay.failPath = "/api/groups/ui-test-group/device-requests/ui-test-device-request/approve"
@@ -830,6 +929,9 @@ final class AppModel: ObservableObject, AppCommandStateOwner {
                 expiresAt: now + 86_400_000
             )
             try relay.addSession(session)
+            if isNotificationTapUITest {
+                try relay.stageNotificationTapStatus(for: session, timestamp: now)
+            }
             var uiTestSessions = [session]
             if ProcessInfo.processInfo.arguments.contains("-ui-test-empty-sessions") {
                 uiTestSessions = []

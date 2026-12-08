@@ -15,6 +15,7 @@
 		D00000000000000000000041 /* AppCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000041 /* AppCommand.swift */; };
 		D00000000000000000000003 /* Base64URL.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000003 /* Base64URL.swift */; };
 		D00000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000004 /* ContentView.swift */; };
+		E342750A2B2F48C193119001 /* DismissButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = E342750A2B2F48C193119000 /* DismissButton.swift */; };
 		D00000000000000000000005 /* CryptoEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000005 /* CryptoEngine.swift */; };
 		D00000000000000000000006 /* EventDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000006 /* EventDecoder.swift */; };
 		D00000000000000000000007 /* JoinSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000007 /* JoinSessionView.swift */; };
@@ -53,6 +54,7 @@
 		AB100000000000000000000B /* MacAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1000000000000000000002 /* MacAppDelegate.swift */; };
 		AB100000000000000000000C /* MacPushCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1000000000000000000003 /* MacPushCoordinator.swift */; };
 		AB100000000000000000000D /* MacMenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1000000000000000000004 /* MacMenuBarView.swift */; };
+		E342750A2B2F48C193119002 /* DismissButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = E342750A2B2F48C193119000 /* DismissButton.swift */; };
 		AB100000000000000000000E /* MacJoinView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1000000000000000000005 /* MacJoinView.swift */; };
 		AB100000000000000000000F /* MacDeviceGroupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1000000000000000000006 /* MacDeviceGroupView.swift */; };
 		AB1000000000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AC100000000000000000000C /* Assets.xcassets */; };
@@ -172,6 +174,7 @@
 		C00000000000000000000041 /* AppCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCommand.swift; sourceTree = "<group>"; };
 		C00000000000000000000003 /* Base64URL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Base64URL.swift; sourceTree = "<group>"; };
 		C00000000000000000000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		E342750A2B2F48C193119000 /* DismissButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DismissButton.swift; sourceTree = "<group>"; };
 		C00000000000000000000005 /* CryptoEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CryptoEngine.swift; sourceTree = "<group>"; };
 		C00000000000000000000006 /* EventDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDecoder.swift; sourceTree = "<group>"; };
 		C00000000000000000000007 /* JoinSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinSessionView.swift; sourceTree = "<group>"; };
@@ -307,6 +310,7 @@
 				C00000000000000000000041 /* AppCommand.swift */,
 				C00000000000000000000003 /* Base64URL.swift */,
 				C00000000000000000000004 /* ContentView.swift */,
+				E342750A2B2F48C193119000 /* DismissButton.swift */,
 				C00000000000000000000005 /* CryptoEngine.swift */,
 				C00000000000000000000006 /* EventDecoder.swift */,
 				C00000000000000000000007 /* JoinSessionView.swift */,
@@ -698,6 +702,7 @@
 				D00000000000000000000041 /* AppCommand.swift in Sources */,
 				D00000000000000000000003 /* Base64URL.swift in Sources */,
 				D00000000000000000000004 /* ContentView.swift in Sources */,
+				E342750A2B2F48C193119001 /* DismissButton.swift in Sources */,
 				D00000000000000000000005 /* CryptoEngine.swift in Sources */,
 				D00000000000000000000006 /* EventDecoder.swift in Sources */,
 				D00000000000000000000007 /* JoinSessionView.swift in Sources */,
@@ -756,6 +761,7 @@
 				AB100000000000000000000B /* MacAppDelegate.swift in Sources */,
 				AB100000000000000000000C /* MacPushCoordinator.swift in Sources */,
 				AB100000000000000000000D /* MacMenuBarView.swift in Sources */,
+				E342750A2B2F48C193119002 /* DismissButton.swift in Sources */,
 				AB100000000000000000000E /* MacJoinView.swift in Sources */,
 				AB100000000000000000000F /* MacDeviceGroupView.swift in Sources */,
 				AB1000000000000000000012 /* WidgetSnapshot.swift in Sources */,

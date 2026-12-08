@@ -262,6 +262,8 @@ private struct MacSessionCard: View {
     @ScaledMetric(relativeTo: .caption) private var opecoSize = 18.0
     let session: SessionRecord
     @State private var responding = false
+    @State private var dismissingNotifications: Set<String> = []
+    @State private var dismissingRequestID: String?
     @State private var composingMessage = false
     @State private var message = ""
     @State private var sendingMessage = false
@@ -352,16 +354,15 @@ private struct MacSessionCard: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    Button("Dismiss Notification", systemImage: "xmark") {
+                    DismissButton("Dismiss Notification", pending: dismissingNotifications.contains(notification.id)) {
                         let sessionID = session.sessionID
                         let notificationID = notification.id
+                        guard dismissingNotifications.insert(notificationID).inserted else { return }
                         Task {
+                            defer { dismissingNotifications.remove(notificationID) }
                             await model.dismissNotification(sessionID: sessionID, notificationID: notificationID)
                         }
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
                 }
             }
 
@@ -376,18 +377,16 @@ private struct MacSessionCard: View {
                         }
                     }
                     Spacer(minLength: 4)
-                    Button("Dismiss Request", systemImage: "xmark") {
+                    DismissButton("Dismiss Request", pending: dismissingRequestID == request.id) {
                         let sessionID = session.sessionID
                         let requestID = request.id
-                        responding = true
+                        dismissingRequestID = requestID
                         Task {
+                            defer { dismissingRequestID = nil }
                             await model.dismissRequest(sessionID: sessionID, requestID: requestID)
-                            responding = false
                         }
                     }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .disabled(responding)
+                    .disabled(responding || dismissingRequestID != nil)
                 }
                 HStack {
                     ForEach(request.options) { option in
@@ -402,7 +401,7 @@ private struct MacSessionCard: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(responding)
+                        .disabled(responding || dismissingRequestID != nil)
                     }
                 }
             }
