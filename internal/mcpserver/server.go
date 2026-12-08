@@ -12,7 +12,7 @@ import (
 	"opeco.link/internal/notify"
 )
 
-const instructions = "Call session_create for the work the user wants to follow; it returns the session already running when there is one, this process's or, where the machine keeps one session for all its agents, the machine's, so an agent never manages more than one session and never asks for a second QR code. Add a device with session_pairing_create, and start a separate session only by closing the running one first, at the user's request. opeco opens the QR image in the browser on its own machine when it can: qr_opened true means the person can scan the browser window now, while qr_open_error explains why nothing opened, in which case give them the local QR image URL, or the pairing URL when their browser is on another machine. Do not claim a device is paired until session_wait_for_device confirms it, and do not send events before that. Send status and notifications as work changes. Every send result may carry responses from devices, including messages the user wrote without being asked; read that field every time, because responses are handed over once and nothing else will surface them. A request may have multiple choices. Forward every response to the agent; opeco does not select or aggregate responses. Close a session only when immediate removal is intended; normal process exit leaves it to expire."
+const instructions = "Call session_create for the work the user wants to follow; it returns the session already running when there is one, this process's or, where the machine keeps one session for all its agents, the machine's, so an agent never manages more than one session and never asks for a second QR code. Add a device with session_pairing_create, and start a separate session only by closing the running one first, at the user's request. opeco opens the QR image in the browser on its own machine when it can: qr_opened true means the person can scan the browser window now, while qr_open_error explains why nothing opened, in which case give them the local QR image URL, or the pairing URL when their browser is on another machine. Do not claim a device is paired until session_wait_for_device confirms it, and do not send events before that. Send status and notifications as work changes. When starting different work in a reused session, pass the new title with the first status update. Every send result may carry responses from devices, including messages the user wrote without being asked; read that field every time, because responses are handed over once and nothing else will surface them. A request may have multiple choices. Forward every response to the agent; opeco does not select or aggregate responses. Close a session only when immediate removal is intended; normal process exit leaves it to expire."
 
 type Server struct {
 	sessions Sessions
@@ -84,7 +84,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}, s.notify)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "status",
-		Description: "Update the encrypted current status shown on a session card. Silent by default; a device that turned on attention for the session gets an OS alert. The result also hands over any responses received so far.",
+		Description: "Update the encrypted current status and optionally rename the same session card. Silent by default; a device that turned on attention for the session gets an OS alert. The result also hands over any responses received so far.",
 	}, s.status)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "session_color",
@@ -135,7 +135,7 @@ type sessionOutput struct {
 }
 
 type createInput struct {
-	Title string `json:"title" jsonschema:"short title shown on the session card"`
+	Title string `json:"title" jsonschema:"short title shown on a newly created session card; use status with title to rename a reused session"`
 	Color string `json:"color,omitempty" jsonschema:"optional panel color as #rrggbb; omit or use random to select from the pastel palette"`
 }
 
@@ -266,14 +266,15 @@ func (s *Server) notify(ctx context.Context, _ *mcp.CallToolRequest, input messa
 }
 
 type statusInput struct {
-	SessionID string `json:"session_id" jsonschema:"session identifier"`
-	Status    string `json:"status" jsonschema:"current status"`
+	SessionID string  `json:"session_id" jsonschema:"session identifier"`
+	Status    string  `json:"status" jsonschema:"current status"`
+	Title     *string `json:"title,omitempty" jsonschema:"new title for this session card, up to 200 bytes; omit to keep its current title"`
 }
 
 func (s *Server) status(ctx context.Context, _ *mcp.CallToolRequest, input statusInput) (*mcp.CallToolResult, deliveredOutput, error) {
 	s.hooks.mu.Lock()
 	err := s.use(ctx, input.SessionID, func(store *notify.Store) error {
-		return store.SendStatus(ctx, input.SessionID, input.Status)
+		return store.SendStatus(ctx, input.SessionID, input.Status, input.Title)
 	})
 	if err == nil {
 		s.hooks.statusSession, s.hooks.status = input.SessionID, input.Status

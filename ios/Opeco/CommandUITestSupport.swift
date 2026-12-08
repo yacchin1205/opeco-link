@@ -106,7 +106,7 @@ final class CommandUITestRelay {
         let sessionKey = session.keys[String(keyTimestamp)]!
         let eventID = "notification-tap-status"
         let payload = try JSONSerialization.data(withJSONObject: [
-            "id": eventID, "type": "status", "sessionTitle": session.title,
+            "id": eventID, "type": "status", "sessionTitle": "Renamed after refresh",
             "status": "Updated after notification tap", "color": "#d9f2d0",
             "createdAt": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(timestamp) / 1_000)),
         ])

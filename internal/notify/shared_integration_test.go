@@ -76,13 +76,22 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	}
 
 	callTool[notifiedToolOutput](t, ctx, second, "notify", map[string]any{"session_id": created.SessionID, "message": "From the second agent"})
+	callTool[deliveredToolOutput](t, ctx, second, "status", map[string]any{
+		"session_id": created.SessionID, "status": "From MCP", "title": "New shared title",
+	})
 	shell := exec.CommandContext(ctx, binary, "status", "From the shell")
 	shell.Env = env
 	if output, err := shell.CombinedOutput(); err != nil || string(output) != "sent\n" {
 		t.Fatalf("shell status: %v\n%s", err, output)
 	}
 	events, expiry := fetchAndDecryptEvents(t, ctx, api, created.SessionID, group)
-	if len(events) != 2 || events[0].Type != "notify" || events[0].Message != "From the second agent" || events[1].Type != "status" || events[1].Status != "From the shell" {
+	if len(events) != 3 || events[0].Type != "notify" || events[0].Message != "From the second agent" {
+		t.Fatalf("events on the card: %+v", events)
+	}
+	if events[1].Type != "status" || events[1].Status != "From MCP" || events[1].SessionTitle != "New shared title" {
+		t.Fatalf("renamed status event: %+v", events[1])
+	}
+	if events[2].Type != "status" || events[2].Status != "From the shell" || events[2].SessionTitle != "New shared title" {
 		t.Fatalf("events on the card: %+v", events)
 	}
 

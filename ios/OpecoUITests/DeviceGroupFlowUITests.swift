@@ -732,9 +732,13 @@ final class DeviceGroupFlowUITests: XCTestCase {
         app.launchArguments = ["-ui-test-session-history", "-ui-test-notification-tap"]
         app.launch()
 
+        let oldTitle = app.staticTexts["UI improvement test"]
+        let newTitle = app.staticTexts["Renamed after refresh"]
         let oldStatus = app.staticTexts["Working"]
         let newStatus = app.staticTexts["Updated after notification tap"]
         XCTAssertTrue(oldStatus.waitForExistence(timeout: 10))
+        XCTAssertTrue(oldTitle.exists)
+        XCTAssertFalse(newTitle.exists)
         XCTAssertFalse(newStatus.exists)
         attachScreenshot(named: "notification-tap-01-before", app: app)
 
@@ -761,6 +765,8 @@ final class DeviceGroupFlowUITests: XCTestCase {
 
         XCTAssertTrue(newStatus.waitForExistence(timeout: 10))
         XCTAssertFalse(oldStatus.exists)
+        XCTAssertFalse(oldTitle.exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Renamed after refresh").count, 1)
         attachScreenshot(named: "notification-tap-03-refreshed", app: app)
     }
 
@@ -769,9 +775,13 @@ final class DeviceGroupFlowUITests: XCTestCase {
         app.launchArguments = ["-ui-test-session-history", "-ui-test-notification-tap", "-ui-test-sync-indicator"]
         app.launch()
 
+        let oldTitle = app.staticTexts["UI improvement test"]
+        let newTitle = app.staticTexts["Renamed after refresh"]
         let current = app.staticTexts["Current"]
         let syncing = app.staticTexts["Syncing"]
         XCTAssertTrue(current.waitForExistence(timeout: 10))
+        XCTAssertTrue(oldTitle.exists)
+        XCTAssertFalse(newTitle.exists)
         attachScreenshot(named: "refresh-01-current", app: app)
 
         app.buttons["Refresh for UI test"].tap()
@@ -782,6 +792,8 @@ final class DeviceGroupFlowUITests: XCTestCase {
 
         XCTAssertTrue(current.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Updated after notification tap"].exists)
+        XCTAssertFalse(oldTitle.exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Renamed after refresh").count, 1)
         attachScreenshot(named: "refresh-04-current", app: app)
     }
 

@@ -12,13 +12,14 @@ import (
 )
 
 type hookState struct {
-	mu            sync.Mutex
-	seenSession   string
-	seenThrough   int64
-	statusSession string
-	status        string
-	statusUpdated time.Time
-	statusWarned  time.Time
+	mu             sync.Mutex
+	seenSession    string
+	seenThrough    int64
+	statusSession  string
+	status         string
+	statusObserved time.Time
+	statusUpdated  time.Time
+	statusWarned   time.Time
 }
 
 type hookInput struct {
@@ -92,9 +93,24 @@ func (h *hookState) output(input hookInput, sessionID string, count int, through
 		h.seenSession, h.seenThrough = sessionID, through
 		messages = append(messages, fmt.Sprintf("opeco.link has %d unread client response(s). Call responses_wait with session_id=%q and timeout_seconds=1 to read them and any photos, then consider their effect on the current task. This hook has not consumed the responses.", count, sessionID))
 	}
+	if h.statusSession != sessionID {
+		h.statusSession = sessionID
+		h.status = ""
+		h.statusObserved = now
+		h.statusUpdated = time.Time{}
+		h.statusWarned = time.Time{}
+	}
 	const statusInterval = 5 * time.Minute
-	if h.statusSession == sessionID && !h.statusUpdated.IsZero() && now.Sub(h.statusUpdated) >= statusInterval && now.Sub(h.statusWarned) >= statusInterval {
-		messages = append(messages, fmt.Sprintf("opeco.link: your last status update was %d minutes ago. Last status (quoted data): %q. Review your current work and decide whether to update status.", int(now.Sub(h.statusUpdated)/time.Minute), h.status))
+	since := h.statusUpdated
+	if since.IsZero() {
+		since = h.statusObserved
+	}
+	if now.Sub(since) >= statusInterval && now.Sub(h.statusWarned) >= statusInterval {
+		if h.statusUpdated.IsZero() {
+			messages = append(messages, "opeco.link: this agent has not sent a status update for the current session. If a device is paired and the user is following this work, send a current status. Include a title if the work has changed.")
+		} else {
+			messages = append(messages, fmt.Sprintf("opeco.link: your last status update was %d minutes ago. Last status (quoted data): %q. Review your current work and decide whether to update status.", int(now.Sub(h.statusUpdated)/time.Minute), h.status))
+		}
 		h.statusWarned = now
 	}
 	return reminder(input.Event, strings.Join(messages, "\n"))

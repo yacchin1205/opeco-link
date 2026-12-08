@@ -130,7 +130,7 @@ func executeCommand(ctx context.Context, store *notify.Store, id string, args []
 		_, err = fmt.Fprintf(output, "notification item=%s sent\n", item)
 		return err
 	case "status":
-		if err := store.SendStatus(ctx, id, strings.Join(args[1:], " ")); err != nil {
+		if err := store.SendStatus(ctx, id, strings.Join(args[1:], " "), nil); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(output, "sent")
