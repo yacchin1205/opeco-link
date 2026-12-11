@@ -26,6 +26,8 @@ tar -xzf opeco_<version>_<os>_<arch>.tar.gz
 install -m 0755 opeco /usr/local/bin/opeco
 ```
 
+Run `opeco --version` to check the installed CLI version.
+
 ### Install from source
 
 Building requires the Go toolchain version declared in `go.mod`:

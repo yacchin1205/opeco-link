@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,18 @@ import (
 	"opeco.link/internal/mcpserver"
 	"opeco.link/internal/notify"
 )
+
+var version = "dev" // Set by GoReleaser.
+
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -28,6 +41,7 @@ func main() {
 func run() (runErr error) {
 	flags := flag.NewFlagSet("opeco", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	showVersion := flags.Bool("version", false, "print the opeco version and exit")
 	baseURL := flags.String("base-url", "https://opeco.link", "opeco service URL")
 	title := flags.String("title", "Development session", "new session title")
 	color := flags.String("color", "random", "session panel color: random or #rrggbb")
@@ -43,6 +57,10 @@ func run() (runErr error) {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
+		return err
+	}
+	if *showVersion {
+		_, err := fmt.Fprintf(os.Stdout, "opeco %s\n", buildVersion())
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
