@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,7 +40,12 @@ func TestMCPEncryptedRoundTrip(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
-	command := exec.CommandContext(ctx, "go", "run", "../../cmd/opeco", "--base-url", baseURL, "--no-browser", "mcp")
+	binary := filepath.Join(t.TempDir(), "opeco")
+	if output, err := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../cmd/opeco").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, output)
+	}
+	command := exec.CommandContext(ctx, binary, "--base-url", baseURL, "--no-browser", "mcp")
+	command.Env = append(os.Environ(), "HOME="+t.TempDir())
 	command.Stderr = os.Stderr
 	client := mcp.NewClient(&mcp.Implementation{Name: "opeco-link-integration-test", Version: "0.1.0"}, nil)
 	clientSession, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
@@ -105,7 +111,7 @@ func TestMCPEncryptedRoundTrip(t *testing.T) {
 	}
 
 	callTool[deliveredToolOutput](t, ctx, clientSession, "status", map[string]any{
-		"session_id": created.SessionID, "status": "Testing MCP",
+		"session_id": created.SessionID, "status": "Testing MCP", "title": "Current MCP work",
 	})
 	notified := callTool[notifiedToolOutput](t, ctx, clientSession, "notify", map[string]any{
 		"session_id": created.SessionID, "message": "Encrypted notification",
@@ -139,9 +145,12 @@ func TestMCPEncryptedRoundTrip(t *testing.T) {
 			if events[eventIndex].Type != want {
 				t.Fatalf("group %d event %d type = %q, want %q", groupIndex, eventIndex, events[eventIndex].Type, want)
 			}
-			if events[eventIndex].SessionTitle != "MCP integration" {
+			if events[eventIndex].SessionTitle != "Current MCP work" {
 				t.Fatalf("group %d event %d title = %q", groupIndex, eventIndex, events[eventIndex].SessionTitle)
 			}
+		}
+		if events[0].Status != "Testing MCP" {
+			t.Fatalf("group %d status = %q, want Testing MCP", groupIndex, events[0].Status)
 		}
 		if events[2].RequestID != requested.RequestID || events[2].Options[0].ID != requested.Choices[0].ID {
 			t.Fatalf("group %d decrypted request does not match the MCP result", groupIndex)

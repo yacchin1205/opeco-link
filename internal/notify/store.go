@@ -472,11 +472,18 @@ func (s *Store) SendNotify(ctx context.Context, sessionID, message string) (stri
 	return itemID, nil
 }
 
-func (s *Store) SendStatus(ctx context.Context, sessionID, status string) error {
+func (s *Store) SendStatus(ctx context.Context, sessionID, status string, title *string) error {
 	if err := validateText("status", status, 10_000); err != nil {
 		return err
 	}
-	return s.send(ctx, sessionID, event{Type: "status", Status: status}, "status")
+	value := event{Type: "status", Status: status}
+	if title != nil {
+		if err := validateText("title", *title, 200); err != nil {
+			return err
+		}
+		value.SessionTitle = *title
+	}
+	return s.send(ctx, sessionID, value, "status")
 }
 
 func (s *Store) SetColor(ctx context.Context, sessionID, color string) error {
@@ -935,7 +942,9 @@ func (s *Store) send(ctx context.Context, sessionID string, value event, notific
 			return err
 		}
 	}
-	value.SessionTitle = session.title
+	if value.SessionTitle == "" {
+		value.SessionTitle = session.title
+	}
 	if value.Type == "color" {
 		if value.Color == "" {
 			return fmt.Errorf("color event is missing its color")
@@ -967,6 +976,7 @@ func (s *Store) send(ctx context.Context, sessionID string, value event, notific
 	if value.Type == "color" {
 		session.color = value.Color
 	}
+	session.title = value.SessionTitle
 	return nil
 }
 

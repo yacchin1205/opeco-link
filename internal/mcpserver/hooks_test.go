@@ -112,7 +112,14 @@ func TestHookStatusLifecycle(t *testing.T) {
 	}
 	var h hookState
 	if got := h.output(hookInput{Event: "PostToolUse"}, "session", 0, 0, start); got.SpecificOutput != nil {
-		t.Fatal("warned before any status was sent")
+		t.Fatal("warned as soon as the session was observed")
+	}
+	first := h.output(hookInput{Event: "PostToolUse"}, "session", 0, 0, start.Add(5*time.Minute))
+	if first.SpecificOutput == nil || !strings.Contains(first.SpecificOutput.Context, "has not sent a status update") {
+		t.Fatalf("missing reminder for an agent that has not sent status: %+v", first)
+	}
+	if got := h.output(hookInput{Event: "PostToolUse"}, "session", 0, 0, start.Add(6*time.Minute)); got.SpecificOutput != nil {
+		t.Fatal("repeated the initial status reminder before its interval")
 	}
 	h = hookState{statusSession: "session", status: "Testing", statusUpdated: start}
 	stop := h.output(hookInput{Event: "Stop"}, "session", 0, 0, start.Add(5*time.Minute))
