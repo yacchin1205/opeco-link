@@ -3,8 +3,10 @@
 [Codex hooks](codex.json) and [Claude hooks](claude.json) check for new client
 responses after tool calls and before ending a turn. The hook also reminds the
 agent when its last status update is at least five minutes old, at most once
-every five minutes. It does not consume responses; the agent receives them
-through `responses_wait`.
+every five minutes, and says which of two things to do: with no device joined
+to the session, to ask the person to pair; with one, to send a status. The
+agent is not left to guess whether anyone follows the session. It does not
+consume responses; the agent receives them through `responses_wait`.
 
 Install `opeco` using the [CLI installation instructions](../../README.md#install)
 and configure it as described in [MCP server setup](../../README.md#mcp-server),
