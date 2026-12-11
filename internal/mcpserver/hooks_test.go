@@ -18,28 +18,28 @@ func TestHookUnreadResponses(t *testing.T) {
 	var h hookState
 	now := time.Now()
 	post := hookInput{Event: "PostToolUse"}
-	first := h.output(post, "session", 2, 7, now)
+	first := h.paired(post, "session", 2, 7, now)
 	if first.SpecificOutput == nil || !strings.Contains(first.SpecificOutput.Context, "responses_wait") {
 		t.Fatalf("missing retrieval reminder: %+v", first)
 	}
-	if again := h.output(post, "session", 2, 7, now); again.SpecificOutput != nil {
+	if again := h.paired(post, "session", 2, 7, now); again.SpecificOutput != nil {
 		t.Fatal("repeated tool hook repeated the same reminder")
 	}
-	if next := h.output(post, "session", 3, 8, now); next.SpecificOutput == nil {
+	if next := h.paired(post, "session", 3, 8, now); next.SpecificOutput == nil {
 		t.Fatal("new arrival was suppressed")
 	}
-	stop := h.output(hookInput{Event: "Stop"}, "session", 3, 8, now)
+	stop := h.paired(hookInput{Event: "Stop"}, "session", 3, 8, now)
 	if stop.Decision != "block" || stop.Reason == "" {
 		t.Fatal("Stop did not prompt for an unread response after a tool reminder")
 	}
-	continued := h.output(hookInput{Event: "Stop", StopHookActive: true}, "session", 4, 9, now)
+	continued := h.paired(hookInput{Event: "Stop", StopHookActive: true}, "session", 4, 9, now)
 	if continued.Decision != "" {
 		t.Fatal("a new arrival blocked Stop again")
 	}
-	if empty := h.output(hookInput{Event: "Stop"}, "session", 0, 0, now); empty.Decision != "" {
+	if empty := h.paired(hookInput{Event: "Stop"}, "session", 0, 0, now); empty.Decision != "" {
 		t.Fatal("consumed responses still blocked Stop")
 	}
-	if other := h.output(post, "another-session", 1, 1, now); other.SpecificOutput == nil {
+	if other := h.paired(post, "another-session", 1, 1, now); other.SpecificOutput == nil {
 		t.Fatal("new session lost its reminder")
 	}
 }
@@ -57,7 +57,7 @@ func TestHookStatusReminderTiming(t *testing.T) {
 		{12*time.Minute - time.Nanosecond, ""},
 		{12 * time.Minute, "12 minutes ago"},
 	} {
-		got := h.output(post, "session", 0, 0, start.Add(tc.elapsed))
+		got := h.paired(post, "session", 0, 0, start.Add(tc.elapsed))
 		if tc.want == "" {
 			if got.SpecificOutput != nil {
 				t.Fatalf("early status reminder at %v: %+v", tc.elapsed, got)
@@ -71,10 +71,10 @@ func TestHookStatusReminderTiming(t *testing.T) {
 	h.status = "Reviewing results"
 	h.statusUpdated = start.Add(13 * time.Minute)
 	h.statusWarned = time.Time{}
-	if got := h.output(post, "session", 0, 0, start.Add(18*time.Minute-time.Nanosecond)); got.SpecificOutput != nil {
+	if got := h.paired(post, "session", 0, 0, start.Add(18*time.Minute-time.Nanosecond)); got.SpecificOutput != nil {
 		t.Fatal("new status inherited the old warning schedule")
 	}
-	got := h.output(post, "session", 0, 0, start.Add(18*time.Minute))
+	got := h.paired(post, "session", 0, 0, start.Add(18*time.Minute))
 	if got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, `"Reviewing results"`) || !strings.Contains(got.SpecificOutput.Context, "5 minutes ago") {
 		t.Fatalf("missing reminder for updated status: %+v", got)
 	}
@@ -86,16 +86,16 @@ func TestHookStatusAndResponsesAreIndependent(t *testing.T) {
 		h := hookState{statusSession: "session", status: "Testing", statusUpdated: start}
 		post := hookInput{Event: "PostToolUse"}
 		if count > 0 {
-			h.output(post, "session", count, 1, start)
+			h.paired(post, "session", count, 1, start)
 		}
-		got := h.output(post, "session", count, 1, start.Add(5*time.Minute))
+		got := h.paired(post, "session", count, 1, start.Add(5*time.Minute))
 		if got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "5 minutes ago") {
 			t.Fatalf("status warning suppressed with %d previously announced responses", count)
 		}
 		if strings.Contains(got.SpecificOutput.Context, "responses_wait") {
 			t.Fatal("status warning repeated an old response reminder")
 		}
-		got = h.output(post, "session", 2, 2, start.Add(6*time.Minute))
+		got = h.paired(post, "session", 2, 2, start.Add(6*time.Minute))
 		if got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "responses_wait") || strings.Contains(got.SpecificOutput.Context, "minutes ago") {
 			t.Fatal("new response reminder was suppressed or repeated a status warning")
 		}
@@ -106,27 +106,27 @@ func TestHookStatusLifecycle(t *testing.T) {
 	start := time.Now()
 	for _, session := range []string{"", "other-session"} {
 		h := hookState{statusSession: "session", status: "Old status", statusUpdated: start}
-		if got := h.output(hookInput{Event: "PostToolUse"}, session, 0, 0, start.Add(time.Hour)); got.SpecificOutput != nil {
+		if got := h.paired(hookInput{Event: "PostToolUse"}, session, 0, 0, start.Add(time.Hour)); got.SpecificOutput != nil {
 			t.Fatalf("session %q inherited old status", session)
 		}
 	}
 	var h hookState
-	if got := h.output(hookInput{Event: "PostToolUse"}, "session", 0, 0, start); got.SpecificOutput != nil {
+	if got := h.paired(hookInput{Event: "PostToolUse"}, "session", 0, 0, start); got.SpecificOutput != nil {
 		t.Fatal("warned as soon as the session was observed")
 	}
-	first := h.output(hookInput{Event: "PostToolUse"}, "session", 0, 0, start.Add(5*time.Minute))
-	if first.SpecificOutput == nil || !strings.Contains(first.SpecificOutput.Context, "has not sent a status update") {
+	first := h.paired(hookInput{Event: "PostToolUse"}, "session", 0, 0, start.Add(5*time.Minute))
+	if first.SpecificOutput == nil || !strings.Contains(first.SpecificOutput.Context, "has not had a status from this agent") {
 		t.Fatalf("missing reminder for an agent that has not sent status: %+v", first)
 	}
-	if got := h.output(hookInput{Event: "PostToolUse"}, "session", 0, 0, start.Add(6*time.Minute)); got.SpecificOutput != nil {
+	if got := h.paired(hookInput{Event: "PostToolUse"}, "session", 0, 0, start.Add(6*time.Minute)); got.SpecificOutput != nil {
 		t.Fatal("repeated the initial status reminder before its interval")
 	}
 	h = hookState{statusSession: "session", status: "Testing", statusUpdated: start}
-	stop := h.output(hookInput{Event: "Stop"}, "session", 0, 0, start.Add(5*time.Minute))
+	stop := h.paired(hookInput{Event: "Stop"}, "session", 0, 0, start.Add(5*time.Minute))
 	if stop.Decision != "block" || !strings.Contains(stop.Reason, "5 minutes ago") {
 		t.Fatal("Stop did not deliver a due status reminder")
 	}
-	continued := h.output(hookInput{Event: "Stop", StopHookActive: true}, "session", 0, 0, start.Add(10*time.Minute))
+	continued := h.paired(hookInput{Event: "Stop", StopHookActive: true}, "session", 0, 0, start.Add(10*time.Minute))
 	if continued.Decision != "" {
 		t.Fatal("stale status prolonged Stop a second time")
 	}
@@ -175,10 +175,10 @@ func TestHookSaysTheInstallersWordsWithoutSession(t *testing.T) {
 	}
 
 	var h hookState
-	if got := h.output(hookInput{Event: "UserPromptSubmit", WithoutSession: words}, "session", 0, 0, time.Now()); got != (hookOutput{}) {
+	if got := h.paired(hookInput{Event: "UserPromptSubmit", WithoutSession: words}, "session", 0, 0, time.Now()); got != (hookOutput{}) {
 		t.Fatalf("request with a session = %+v", got)
 	}
-	if got := h.output(hookInput{Event: "UserPromptSubmit", WithoutSession: words}, "session", 1, 1, time.Now()); got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "responses_wait") || strings.Contains(got.SpecificOutput.Context, words) {
+	if got := h.paired(hookInput{Event: "UserPromptSubmit", WithoutSession: words}, "session", 1, 1, time.Now()); got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "responses_wait") || strings.Contains(got.SpecificOutput.Context, words) {
 		t.Fatalf("request with unread responses = %+v, want the reminder a tool call gets and nothing else", got)
 	}
 }
@@ -224,7 +224,7 @@ func TestHookPreservesAPIError(t *testing.T) {
 func TestHookMCPTextMatchesStructuredOutput(t *testing.T) {
 	for _, event := range []string{"UserPromptSubmit", "PostToolUse", "Stop"} {
 		var h hookState
-		result, output, err := hookResult(h.output(hookInput{Event: event}, "session", 1, 1, time.Now()))
+		result, output, err := hookResult(h.paired(hookInput{Event: event}, "session", 1, 1, time.Now()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,5 +265,48 @@ func TestClaudeHookInput(t *testing.T) {
 		if _, _, err := s.checkClaudeHook(context.Background(), nil, claudeHookInput{Event: "Stop", StopHookActive: value}); err == nil {
 			t.Fatalf("accepted invalid Stop flag %q", value)
 		}
+	}
+}
+
+// paired is output for a session a device has joined.
+func (h *hookState) paired(input hookInput, sessionID string, count int, through int64, now time.Time) hookOutput {
+	out, err := h.output(input, sessionID, count, through, now, func() (int, error) { return 1, nil })
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// The agent is not left to guess whether anyone follows the session: the
+// reminder asks for pairing while no device has joined, and asks for status
+// once one has, and the device count is asked only when a reminder is due.
+func TestHookStatusReminderSaysWhetherADeviceIsPaired(t *testing.T) {
+	start := time.Now()
+	asked := 0
+	none := func() (int, error) { asked++; return 0, nil }
+	var h hookState
+	post := hookInput{Event: "PostToolUse"}
+	if _, err := h.output(post, "session", 0, 0, start, none); err != nil || asked != 0 {
+		t.Fatalf("asked for devices before a reminder was due: %d, %v", asked, err)
+	}
+	got, err := h.output(post, "session", 0, 0, start.Add(5*time.Minute), none)
+	if err != nil || got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "no device has joined") || strings.Contains(got.SpecificOutput.Context, "Send a current status") {
+		t.Fatalf("unpaired reminder = %+v, %v", got, err)
+	}
+	got = h.paired(post, "session", 0, 0, start.Add(10*time.Minute))
+	if got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "a device is paired") || !strings.Contains(got.SpecificOutput.Context, "Send a current status now") {
+		t.Fatalf("paired reminder = %+v", got)
+	}
+	if strings.Contains(got.SpecificOutput.Context, "If a device") || strings.Contains(got.SpecificOutput.Context, "decide whether") {
+		t.Fatalf("reminder leaves the agent to decide: %s", got.SpecificOutput.Context)
+	}
+
+	// A failed count is the hook's error, and the reminder stays due.
+	failure := errors.New("relay down")
+	if _, err := h.output(post, "session", 0, 0, start.Add(15*time.Minute), func() (int, error) { return 0, failure }); !errors.Is(err, failure) {
+		t.Fatalf("device count error = %v", err)
+	}
+	if got := h.paired(post, "session", 0, 0, start.Add(15*time.Minute)); got.SpecificOutput == nil {
+		t.Fatal("a failed count used up the reminder")
 	}
 }

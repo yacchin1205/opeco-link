@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"opeco.link/internal/notify"
 )
 
 type hookState struct {
@@ -75,18 +77,33 @@ func (s *Server) checkHook(ctx context.Context, _ *mcp.CallToolRequest, input ho
 	if err != nil {
 		return nil, hookOutput{}, err
 	}
-	return hookResult(s.hooks.output(input, sessionID, count, through, time.Now()))
+	devices := func() (n int, err error) {
+		err = s.use(ctx, sessionID, func(store *notify.Store) (err error) {
+			n, err = store.RefreshGroups(ctx, sessionID)
+			return err
+		})
+		return n, err
+	}
+	output, err := s.hooks.output(input, sessionID, count, through, time.Now(), devices)
+	if err != nil {
+		return nil, hookOutput{}, err
+	}
+	return hookResult(output)
 }
 
-func (h *hookState) output(input hookInput, sessionID string, count int, through int64, now time.Time) hookOutput {
+// output is what the hook tells the agent. devices counts the device groups
+// joined to the session; it is asked only when a status reminder is due, so
+// that the reminder says which of two things to do instead of leaving the
+// agent to guess whether anyone is following.
+func (h *hookState) output(input hookInput, sessionID string, count int, through int64, now time.Time, devices func() (int, error)) (hookOutput, error) {
 	if input.Event == "Stop" && input.StopHookActive {
-		return hookOutput{}
+		return hookOutput{}, nil
 	}
 	if sessionID == "" {
 		// Only this process knows that no session is running, but whether
 		// the agent should then be pushed to pair is up to the environment
 		// that installs the hook, so the words are its own.
-		return reminder(input.Event, input.WithoutSession)
+		return reminder(input.Event, input.WithoutSession), nil
 	}
 	var messages []string
 	if count > 0 && (input.Event == "Stop" || h.seenSession != sessionID || through > h.seenThrough) {
@@ -106,14 +123,21 @@ func (h *hookState) output(input hookInput, sessionID string, count int, through
 		since = h.statusObserved
 	}
 	if now.Sub(since) >= statusInterval && now.Sub(h.statusWarned) >= statusInterval {
-		if h.statusUpdated.IsZero() {
-			messages = append(messages, "opeco.link: this agent has not sent a status update for the current session. If a device is paired and the user is following this work, send a current status. Include a title if the work has changed.")
-		} else {
-			messages = append(messages, fmt.Sprintf("opeco.link: your last status update was %d minutes ago. Last status (quoted data): %q. Review your current work and decide whether to update status.", int(now.Sub(h.statusUpdated)/time.Minute), h.status))
+		joined, err := devices()
+		if err != nil {
+			return hookOutput{}, err
+		}
+		switch {
+		case joined == 0:
+			messages = append(messages, fmt.Sprintf("opeco.link: no device has joined session %q yet, so nobody sees its status. Ask the person to scan the pairing QR code, unless they have declined; session_wait_for_device tells when a device joins.", sessionID))
+		case h.statusUpdated.IsZero():
+			messages = append(messages, "opeco.link: a device is paired to this session and has not had a status from this agent yet. Send a current status now, with a title if the work has changed.")
+		default:
+			messages = append(messages, fmt.Sprintf("opeco.link: a device is paired to this session, and your last status update was %d minutes ago. Last status (quoted data): %q. Send where the work stands now.", int(now.Sub(h.statusUpdated)/time.Minute), h.status))
 		}
 		h.statusWarned = now
 	}
-	return reminder(input.Event, strings.Join(messages, "\n"))
+	return reminder(input.Event, strings.Join(messages, "\n")), nil
 }
 
 // reminder puts message in the form the event's hook contract takes; an
