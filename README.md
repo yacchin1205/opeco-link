@@ -176,6 +176,16 @@ in `~/.opeco/config.json`. The directory must exist, be absolute, and be private
 
 The agents share one response cursor: a response goes to the first process that reads it. The setting is a file rather than a flag because it puts the session's keys on disk (see Security notes), and a flag in an agent's MCP settings is one the agent can add itself.
 
+### A prefix for the machine's titles
+
+An agent chooses its session's title and renames it as the work changes, so a title alone does not tell which machine or project a card belongs to. The machine's owner can have every title begin the same way:
+
+```json
+{"title_prefix": "build-vm: "}
+```
+
+in `~/.opeco/config.json`. `opeco` puts the prefix in front of each title it is given, by `--title`, `session_create` or `status`, unless the title already begins with it. It is written as it is, separator included, and counts toward the title's 200 bytes.
+
 Use [Agent hooks](examples/agent-hooks/README.md) with Codex or Claude to receive
 new-response reminders and reminders to update stale status.
 

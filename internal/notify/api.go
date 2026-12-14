@@ -342,6 +342,17 @@ func decodeJSON(data []byte, target any) error {
 	return nil
 }
 
+// PrefixTitle begins a session title with the prefix the machine's owner
+// configured. A title that already begins with it is left as it is: an
+// agent that read the current title and sent it back changed must not
+// have the prefix twice.
+func PrefixTitle(prefix, title string) string {
+	if strings.HasPrefix(title, prefix) {
+		return title
+	}
+	return prefix + title
+}
+
 func validateText(name, value string, max int) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("%s must not be empty", name)

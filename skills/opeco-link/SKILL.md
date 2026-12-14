@@ -83,7 +83,9 @@ Everything else                                 -> status
 
 Write titles and payloads in the language the person is using. A card has no
 conversation context, so make each request and terminal notification stand on
-its own.
+its own. The machine's owner may have set a prefix that `opeco` puts in front
+of every title; it tells them whose card it is, so write the title of the
+work and leave the prefix to `opeco`.
 
 ### status
 

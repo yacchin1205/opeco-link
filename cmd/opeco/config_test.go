@@ -25,6 +25,10 @@ func TestLoadConfig(t *testing.T) {
 	if cfg, err := loadConfig(); err != nil || cfg.SessionDir != "/var/lib/opeco" {
 		t.Fatalf("session_dir: %+v %v", cfg, err)
 	}
+	write(`{"title_prefix": "vm: "}`)
+	if cfg, err := loadConfig(); err != nil || cfg.TitlePrefix != "vm: " || cfg.SessionDir != "" {
+		t.Fatalf("title_prefix: %+v %v", cfg, err)
+	}
 	write(`{"session_directory": "/var/lib/opeco"}`)
 	if _, err := loadConfig(); err == nil || !strings.Contains(err.Error(), "session_directory") {
 		t.Fatalf("unknown key: %v", err)

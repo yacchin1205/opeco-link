@@ -19,6 +19,9 @@ type Server struct {
 	viewer   *notify.QRViewer
 	opener   browser.Opener
 	hooks    hookState
+	// TitlePrefix begins every title an agent gives a session; see
+	// notify.PrefixTitle.
+	TitlePrefix string
 }
 
 // Sessions is where the server's session lives: in this process, or in a
@@ -154,7 +157,7 @@ type pairingOutput struct {
 }
 
 func (s *Server) create(ctx context.Context, _ *mcp.CallToolRequest, input createInput) (*mcp.CallToolResult, sessionOutput, error) {
-	state, err := s.sessions.EnsureSession(ctx, input.Title, input.Color)
+	state, err := s.sessions.EnsureSession(ctx, notify.PrefixTitle(s.TitlePrefix, input.Title), input.Color)
 	if err != nil {
 		return nil, sessionOutput{}, err
 	}
@@ -272,9 +275,14 @@ type statusInput struct {
 }
 
 func (s *Server) status(ctx context.Context, _ *mcp.CallToolRequest, input statusInput) (*mcp.CallToolResult, deliveredOutput, error) {
+	title := input.Title
+	if title != nil {
+		prefixed := notify.PrefixTitle(s.TitlePrefix, *title)
+		title = &prefixed
+	}
 	s.hooks.mu.Lock()
 	err := s.use(ctx, input.SessionID, func(store *notify.Store) error {
-		return store.SendStatus(ctx, input.SessionID, input.Status, input.Title)
+		return store.SendStatus(ctx, input.SessionID, input.Status, title)
 	})
 	if err == nil {
 		s.hooks.statusSession, s.hooks.status = input.SessionID, input.Status

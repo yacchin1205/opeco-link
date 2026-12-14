@@ -91,6 +91,11 @@ func run() (runErr error) {
 	if err != nil {
 		return err
 	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	*title = notify.PrefixTitle(cfg.TitlePrefix, *title)
 	if !*interactiveMode && flags.NArg() == 0 {
 		return startShellSession(ctx, api, *title, *color, !*noTerminalQR && isCharacterDevice(os.Stderr), os.Stdout, os.Stderr)
 	}
@@ -109,11 +114,13 @@ func run() (runErr error) {
 	}
 	operation := func(ctx context.Context) error {
 		if flags.NArg() == 1 {
-			sessions, err := mcpSessions(store, api)
+			sessions, err := mcpSessions(cfg, store, api)
 			if err != nil {
 				return err
 			}
-			return mcpserver.New(sessions, viewer, opener).Run(ctx)
+			server := mcpserver.New(sessions, viewer, opener)
+			server.TitlePrefix = cfg.TitlePrefix
+			return server.Run(ctx)
 		}
 		terminalQR := !*noTerminalQR && isCharacterDevice(os.Stdout)
 		return interactive(ctx, store, viewer, opener, *title, *color, terminalQR, os.Stdin, os.Stdout, os.Stderr)
@@ -127,11 +134,7 @@ func run() (runErr error) {
 
 // mcpSessions keeps the MCP server's session in this process, or in the
 // session_dir the owner configured.
-func mcpSessions(store *notify.Store, api *notify.API) (mcpserver.Sessions, error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return nil, err
-	}
+func mcpSessions(cfg config, store *notify.Store, api *notify.API) (mcpserver.Sessions, error) {
 	if cfg.SessionDir == "" {
 		return mcpserver.InProcess(store), nil
 	}
