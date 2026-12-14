@@ -17,6 +17,10 @@ type config struct {
 	// SessionDir keeps one session in that directory for every opeco
 	// process of the machine to share, with its keys on disk.
 	SessionDir string `json:"session_dir"`
+	// TitlePrefix begins the title of every session the machine's opeco
+	// creates or renames, so that the owner can tell this machine's card
+	// from another's whatever title an agent gives it.
+	TitlePrefix string `json:"title_prefix"`
 }
 
 func configPath() (string, error) {

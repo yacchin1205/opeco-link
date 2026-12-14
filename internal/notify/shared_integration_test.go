@@ -18,7 +18,8 @@ import (
 // Two agents' MCP servers and a shell command of one machine use the one
 // session its session_dir keeps: the second agent reuses the session the
 // first paired, a response reaches the first process that reads it, the shell
-// sends to the same card, and a closed session gives way to a new one.
+// sends to the same card, and a closed session gives way to a new one. The
+// machine's title_prefix begins every title the agents give, once.
 func TestSharedSessionAcrossProcesses(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX permissions")
@@ -44,7 +45,7 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".opeco"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".opeco", "config.json"), []byte(`{"session_dir": "`+sessionDir+`"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".opeco", "config.json"), []byte(`{"session_dir": "`+sessionDir+`", "title_prefix": "vm: "}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env := append(os.Environ(), "HOME="+home, "OPECO_SESSION_FILE=", "OPECO_SESSION_ID=")
@@ -66,7 +67,7 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	first, second := agent("first-agent"), agent("second-agent")
 
 	created := callTool[sessionToolOutput](t, ctx, first, "session_create", map[string]any{"title": "Shared session"})
-	if created.Reused || created.PairingURL == "" {
+	if created.Reused || created.PairingURL == "" || created.Title != "vm: Shared session" {
 		t.Fatalf("first session_create: %+v", created)
 	}
 	group := joinFromPairingURL(t, ctx, api, created.PairingURL)
@@ -88,10 +89,10 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	if len(events) != 3 || events[0].Type != "notify" || events[0].Message != "From the second agent" {
 		t.Fatalf("events on the card: %+v", events)
 	}
-	if events[1].Type != "status" || events[1].Status != "From MCP" || events[1].SessionTitle != "New shared title" {
+	if events[1].Type != "status" || events[1].Status != "From MCP" || events[1].SessionTitle != "vm: New shared title" {
 		t.Fatalf("renamed status event: %+v", events[1])
 	}
-	if events[2].Type != "status" || events[2].Status != "From the shell" || events[2].SessionTitle != "New shared title" {
+	if events[2].Type != "status" || events[2].Status != "From the shell" || events[2].SessionTitle != "vm: New shared title" {
 		t.Fatalf("events on the card: %+v", events)
 	}
 
@@ -109,8 +110,8 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	if path, err := SharedStatePath(sessionDir); err == nil {
 		t.Fatalf("the closed session is still kept: %s", path)
 	}
-	next := callTool[sessionToolOutput](t, ctx, second, "session_create", map[string]any{"title": "Next"})
-	if next.Reused || next.SessionID == created.SessionID || next.PairingURL == "" {
+	next := callTool[sessionToolOutput](t, ctx, second, "session_create", map[string]any{"title": "vm: Next"})
+	if next.Reused || next.SessionID == created.SessionID || next.PairingURL == "" || next.Title != "vm: Next" {
 		t.Fatalf("session_create after close: %+v", next)
 	}
 	entries, err := os.ReadDir(sessionDir)
