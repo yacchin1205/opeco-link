@@ -123,21 +123,21 @@ func (s *SharedSessions) Use(ctx context.Context, sessionID string, fn func(*Sto
 
 // PendingResponses is Store.PendingResponses for the session the directory
 // holds; there is nothing pending while it holds none.
-func (s *SharedSessions) PendingResponses(ctx context.Context) (sessionID string, count int, through int64, err error) {
+func (s *SharedSessions) PendingResponses(ctx context.Context) (sessionID, title string, count int, through int64, err error) {
 	path, err := s.StatePath()
 	if errors.Is(err, os.ErrNotExist) {
-		return "", 0, 0, nil
+		return "", "", 0, 0, nil
 	}
 	if err != nil {
-		return "", 0, 0, err
+		return "", "", 0, 0, err
 	}
 	file, err := OpenSessionFile(ctx, path)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", 0, 0, nil
+		return "", "", 0, 0, nil
 	}
 	if err != nil {
-		return "", 0, 0, err
+		return "", "", 0, 0, err
 	}
-	sessionID, count, through, err = file.Store.PendingResponses(ctx)
-	return sessionID, count, through, errors.Join(err, file.Close())
+	sessionID, title, count, through, err = file.Store.PendingResponses(ctx)
+	return sessionID, title, count, through, errors.Join(err, file.Close())
 }

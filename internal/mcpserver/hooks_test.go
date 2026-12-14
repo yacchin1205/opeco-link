@@ -270,7 +270,7 @@ func TestClaudeHookInput(t *testing.T) {
 
 // paired is output for a session a device has joined.
 func (h *hookState) paired(input hookInput, sessionID string, count int, through int64, now time.Time) hookOutput {
-	out, err := h.output(input, sessionID, count, through, now, func() (int, error) { return 1, nil })
+	out, err := h.output(input, sessionID, "", count, through, now, func() (int, error) { return 1, nil })
 	if err != nil {
 		panic(err)
 	}
@@ -286,10 +286,10 @@ func TestHookStatusReminderSaysWhetherADeviceIsPaired(t *testing.T) {
 	none := func() (int, error) { asked++; return 0, nil }
 	var h hookState
 	post := hookInput{Event: "PostToolUse"}
-	if _, err := h.output(post, "session", 0, 0, start, none); err != nil || asked != 0 {
+	if _, err := h.output(post, "session", "", 0, 0, start, none); err != nil || asked != 0 {
 		t.Fatalf("asked for devices before a reminder was due: %d, %v", asked, err)
 	}
-	got, err := h.output(post, "session", 0, 0, start.Add(5*time.Minute), none)
+	got, err := h.output(post, "session", "", 0, 0, start.Add(5*time.Minute), none)
 	if err != nil || got.SpecificOutput == nil || !strings.Contains(got.SpecificOutput.Context, "no device has joined") || strings.Contains(got.SpecificOutput.Context, "Send a current status") {
 		t.Fatalf("unpaired reminder = %+v, %v", got, err)
 	}
@@ -303,10 +303,28 @@ func TestHookStatusReminderSaysWhetherADeviceIsPaired(t *testing.T) {
 
 	// A failed count is the hook's error, and the reminder stays due.
 	failure := errors.New("relay down")
-	if _, err := h.output(post, "session", 0, 0, start.Add(15*time.Minute), func() (int, error) { return 0, failure }); !errors.Is(err, failure) {
+	if _, err := h.output(post, "session", "", 0, 0, start.Add(15*time.Minute), func() (int, error) { return 0, failure }); !errors.Is(err, failure) {
 		t.Fatalf("device count error = %v", err)
 	}
 	if got := h.paired(post, "session", 0, 0, start.Add(15*time.Minute)); got.SpecificOutput == nil {
 		t.Fatal("a failed count used up the reminder")
+	}
+}
+
+func TestHookShowsCurrentTitleOnUserPrompt(t *testing.T) {
+	var h hookState
+	now := time.Now()
+	for _, event := range []string{"UserPromptSubmit", "PostToolUse", "Stop"} {
+		out, err := h.output(hookInput{Event: event}, "session", "Previous work", 0, 0, now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event == "UserPromptSubmit" {
+			if out.SpecificOutput == nil || !strings.Contains(out.SpecificOutput.Context, `"Previous work"`) || !strings.Contains(out.SpecificOutput.Context, "next status update") {
+				t.Fatalf("missing title reminder: %+v", out)
+			}
+		} else if out != (hookOutput{}) {
+			t.Fatalf("unexpected title reminder for %s: %+v", event, out)
+		}
 	}
 }

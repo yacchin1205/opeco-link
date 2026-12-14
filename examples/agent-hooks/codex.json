@@ -1,6 +1,21 @@
 {
-  "description": "opeco.link response and status reminders for Codex.",
+  "description": "opeco.link response, status, and title reminders for Codex.",
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "opeco-link",
+            "tool": "codex_hook_check",
+            "input": {
+              "event": "UserPromptSubmit"
+            },
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",

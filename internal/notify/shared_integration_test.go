@@ -79,6 +79,19 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	callTool[deliveredToolOutput](t, ctx, second, "status", map[string]any{
 		"session_id": created.SessionID, "status": "From MCP", "title": "New shared title",
 	})
+	type hookOutput struct {
+		SpecificOutput struct {
+			Event   string `json:"hookEventName"`
+			Context string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	for _, tool := range []string{"codex_hook_check", "claude_hook_check"} {
+		result := callTool[hookOutput](t, ctx, first, tool, map[string]any{"event": "UserPromptSubmit"})
+		if !strings.Contains(result.SpecificOutput.Context, `"New shared title"`) ||
+			!strings.Contains(result.SpecificOutput.Context, "next status update") {
+			t.Fatalf("%s did not show the updated title: %+v", tool, result)
+		}
+	}
 	shell := exec.CommandContext(ctx, binary, "status", "From the shell")
 	shell.Env = env
 	if output, err := shell.CombinedOutput(); err != nil || string(output) != "sent\n" {
