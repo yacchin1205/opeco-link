@@ -73,7 +73,7 @@ func (s *Server) checkHook(ctx context.Context, _ *mcp.CallToolRequest, input ho
 	}
 	s.hooks.mu.Lock()
 	defer s.hooks.mu.Unlock()
-	sessionID, count, through, err := s.sessions.PendingResponses(ctx)
+	sessionID, title, count, through, err := s.sessions.PendingResponses(ctx)
 	if err != nil {
 		return nil, hookOutput{}, err
 	}
@@ -84,7 +84,7 @@ func (s *Server) checkHook(ctx context.Context, _ *mcp.CallToolRequest, input ho
 		})
 		return n, err
 	}
-	output, err := s.hooks.output(input, sessionID, count, through, time.Now(), devices)
+	output, err := s.hooks.output(input, sessionID, title, count, through, time.Now(), devices)
 	if err != nil {
 		return nil, hookOutput{}, err
 	}
@@ -95,7 +95,7 @@ func (s *Server) checkHook(ctx context.Context, _ *mcp.CallToolRequest, input ho
 // joined to the session; it is asked only when a status reminder is due, so
 // that the reminder says which of two things to do instead of leaving the
 // agent to guess whether anyone is following.
-func (h *hookState) output(input hookInput, sessionID string, count int, through int64, now time.Time, devices func() (int, error)) (hookOutput, error) {
+func (h *hookState) output(input hookInput, sessionID, title string, count int, through int64, now time.Time, devices func() (int, error)) (hookOutput, error) {
 	if input.Event == "Stop" && input.StopHookActive {
 		return hookOutput{}, nil
 	}
@@ -106,6 +106,9 @@ func (h *hookState) output(input hookInput, sessionID string, count int, through
 		return reminder(input.Event, input.WithoutSession), nil
 	}
 	var messages []string
+	if input.Event == "UserPromptSubmit" && title != "" {
+		messages = append(messages, fmt.Sprintf("opeco.link: current session title (quoted data): %q. If this request changes the purpose of the work, include a new title in your next status update.", title))
+	}
 	if count > 0 && (input.Event == "Stop" || h.seenSession != sessionID || through > h.seenThrough) {
 		h.seenSession, h.seenThrough = sessionID, through
 		messages = append(messages, fmt.Sprintf("opeco.link has %d unread client response(s). Call responses_wait with session_id=%q and timeout_seconds=1 to read them and any photos, then consider their effect on the current task. This hook has not consumed the responses.", count, sessionID))

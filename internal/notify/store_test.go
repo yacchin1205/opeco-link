@@ -307,7 +307,7 @@ func TestV4ResponsesSkipStaleEpochAndAdvanceCursor(t *testing.T) {
 	})
 
 	session := &managedSession{
-		id: sessionID, sessionToken: "session-token", privateKey: sessionPrivateKey,
+		id: sessionID, title: "Current work", sessionToken: "session-token", privateKey: sessionPrivateKey,
 		groups: map[string]*Group{groupID: {
 			ID: groupID, PairingID: joined.PairingID, InitialTimestamp: timestamp,
 			InitialPublicKey: groupPublicKey, InitialTransitionHash: transition.TransitionHash,
@@ -320,9 +320,9 @@ func TestV4ResponsesSkipStaleEpochAndAdvanceCursor(t *testing.T) {
 	store.sessions[sessionID] = session
 
 	for range 2 {
-		id, count, through, err := store.PendingResponses(context.Background())
-		if err != nil || id != sessionID || count != 2 || through != 2 || session.responseCursor != 0 {
-			t.Fatalf("non-consuming hook check: id=%s count=%d through=%d cursor=%d err=%v", id, count, through, session.responseCursor, err)
+		id, title, count, through, err := store.PendingResponses(context.Background())
+		if err != nil || id != sessionID || title != "Current work" || count != 2 || through != 2 || session.responseCursor != 0 {
+			t.Fatalf("non-consuming hook check: id=%s title=%q count=%d through=%d cursor=%d err=%v", id, title, count, through, session.responseCursor, err)
 		}
 	}
 	requestedAfter = requestedAfter[:0]

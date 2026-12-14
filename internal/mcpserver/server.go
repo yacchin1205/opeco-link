@@ -27,7 +27,7 @@ type Sessions interface {
 	EnsureSession(ctx context.Context, title, color string) (notify.SessionState, error)
 	// Use runs fn on the store that holds the session.
 	Use(ctx context.Context, sessionID string, fn func(*notify.Store) error) error
-	PendingResponses(ctx context.Context) (sessionID string, count int, through int64, err error)
+	PendingResponses(ctx context.Context) (sessionID, title string, count int, through int64, err error)
 }
 
 // InProcess keeps the session in this process's memory: it ends with the
@@ -44,7 +44,7 @@ func (p inProcess) Use(_ context.Context, _ string, fn func(*notify.Store) error
 	return fn(p.store)
 }
 
-func (p inProcess) PendingResponses(ctx context.Context) (string, int, int64, error) {
+func (p inProcess) PendingResponses(ctx context.Context) (string, string, int, int64, error) {
 	return p.store.PendingResponses(ctx)
 }
 
