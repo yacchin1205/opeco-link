@@ -88,7 +88,7 @@ func TestSharedSessionAcrossProcesses(t *testing.T) {
 	}
 	for _, tool := range []string{"codex_hook_check", "claude_hook_check"} {
 		result := callTool[hookOutput](t, ctx, first, tool, map[string]any{"event": "UserPromptSubmit"})
-		if !strings.Contains(result.SpecificOutput.Context, `"New shared title"`) ||
+		if !strings.Contains(result.SpecificOutput.Context, `"vm: New shared title"`) ||
 			!strings.Contains(result.SpecificOutput.Context, "next status update") {
 			t.Fatalf("%s did not show the updated title: %+v", tool, result)
 		}
