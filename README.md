@@ -56,6 +56,7 @@ opeco status "Building"
 opeco notify "Build completed"
 opeco request "Continue deployment?" "Continue" "Stop"
 opeco responses
+opeco pending
 opeco close-request REQUEST_ID
 opeco color '#d9f2d0'
 opeco pair
@@ -65,7 +66,7 @@ unset OPECO_SESSION_FILE OPECO_SESSION_ID
 
 There is no background process. `OPECO_SESSION_FILE` points to a private temporary state file; `OPECO_SESSION_ID` identifies the session. Each command loads and saves the creator keys, authenticated group history, open requests, and response cursor under an exclusive file lock. Child shells inherit the session. Running the initialization again creates a separate session; it does not close the previous one.
 
-`responses` returns responses not previously read by this shell session, including free-form messages and verified photo paths. Run it again to check for new replies. `pair` prints an additional one-shot pairing link (and a QR code when stdout is a terminal). No local QR image server runs in shell mode; use `--interactive` for the browser-based QR viewer.
+`responses` returns responses not previously read by this shell session, including free-form messages and verified photo paths. Run it again to check for new replies. `pending` tells how many wait, and the sequence of the newest, without reading them: a watcher can tell an agent to read them, and by the sequence whether it has told of these already. `pair` prints an additional one-shot pairing link (and a QR code when stdout is a terminal). No local QR image server runs in shell mode; use `--interactive` for the browser-based QR viewer.
 
 `close` deletes the remote session and its local state and attachments. It cannot unset variables in the parent shell, so unset them afterward. A command that discovers the session has expired also removes its local files and reports the API error. Merely leaving the shell does not close the session or remove its files; abandoned files remain until ordinary OS temporary-file cleanup. Losing the file means losing control of that session, with no recovery flow.
 

@@ -91,7 +91,7 @@ func validateShellCommand(args []string) error {
 		return fmt.Errorf("a command is required")
 	}
 	switch args[0] {
-	case "join", "pair", "responses", "close":
+	case "join", "pair", "responses", "pending", "close":
 		if len(args) != 1 {
 			return fmt.Errorf("%s takes no arguments", args[0])
 		}
@@ -161,6 +161,13 @@ func executeCommand(ctx context.Context, store *notify.Store, id string, args []
 				return err
 			}
 		}
+	case "pending":
+		_, _, count, through, err := store.PendingResponses(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(output, "%d unread response(s) through %d in session %s\n", count, through, id)
+		return err
 	case "close":
 		if err := store.Close(ctx, id); err != nil {
 			return err

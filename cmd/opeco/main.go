@@ -50,7 +50,7 @@ func run() (runErr error) {
 	noBrowser := flags.Bool("no-browser", false, "do not open the QR image in the default browser (interactive and mcp modes)")
 	qrPort := flags.Int("qr-port", 0, "loopback port serving the QR image page (interactive and mcp modes); 0 picks a free port")
 	flags.Usage = func() {
-		fmt.Fprintln(flags.Output(), "Usage: eval \"$(opeco [--title TITLE] [--color COLOR])\"\n       opeco COMMAND [ARGS...]\n       opeco --interactive [--title TITLE]\n       opeco [--no-browser] [--qr-port PORT] mcp\n\nCommands: join, pair, notify TEXT, status TEXT, color COLOR, request PROMPT OPTION OPTION..., close-request ID, responses, close")
+		fmt.Fprintln(flags.Output(), "Usage: eval \"$(opeco [--title TITLE] [--color COLOR])\"\n       opeco COMMAND [ARGS...]\n       opeco --interactive [--title TITLE]\n       opeco [--no-browser] [--qr-port PORT] mcp\n\nCommands: join, pair, notify TEXT, status TEXT, color COLOR, request PROMPT OPTION OPTION..., close-request ID, responses, pending, close")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(os.Args[1:]); err != nil {

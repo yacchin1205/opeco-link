@@ -44,6 +44,8 @@ func TestShellSessionLifecycleAndErrors(t *testing.T) {
 		case r.Method == "DELETE":
 			closed = true
 			w.WriteHeader(http.StatusNoContent)
+		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/responses"):
+			fmt.Fprint(w, `{"responses":[],"expiresAt":1}`)
 		case r.Method == "GET":
 			fmt.Fprint(w, `{"groups":[],"expiresAt":1}`)
 		default:
@@ -80,6 +82,14 @@ func TestShellSessionLifecycleAndErrors(t *testing.T) {
 	if stdout.String() != "0 device group(s) joined\n" {
 		t.Fatalf("join output = %q", stdout.String())
 	}
+	stdout.Reset()
+	if err := shellCommand(context.Background(), path, []string{"pending"}, false, &stdout); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(lines[1], "export OPECO_SESSION_ID='"), "';")
+	if stdout.String() != "0 unread response(s) through 0 in session "+id+"\n" {
+		t.Fatalf("pending output = %q", stdout.String())
+	}
 	if err := shellCommand(context.Background(), path, []string{"notify", "hello"}, false, io.Discard); err == nil {
 		t.Fatal("notification without recipients succeeded")
 	}
@@ -99,7 +109,7 @@ func TestShellSessionLifecycleAndErrors(t *testing.T) {
 
 func TestValidateShellCommand(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"unknown"}, {"notify"}, {"status"}, {"pair", "extra"}, {"close", "extra"}, {"color"}, {"request", "question", "only one"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"notify"}, {"status"}, {"pair", "extra"}, {"pending", "extra"}, {"close", "extra"}, {"color"}, {"request", "question", "only one"}} {
 		if err := validateShellCommand(args); err == nil {
 			t.Errorf("accepted %v", args)
 		}
